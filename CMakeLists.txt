@@ -2,18 +2,23 @@ cmake_minimum_required(VERSION 3.20)
 
 # Il compilatore NON si sceglie qui: lo sceglie il toolchain file
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
-project(nucleo474_blink VERSION 0.1.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.2.0 LANGUAGES C ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-# -O0 ancora obbligatorio: il delay a ciclo vuoto e' "tarato" su questo [NO-05]
-set(CMAKE_C_FLAGS_DEBUG "-O0 -g3")
+# Il tempo ora lo misura il SysTick: l'ottimizzazione non cambia piu' il
+# comportamento, quindi possiamo usare -Og (debug) e -O2 (release) [NO-05].
+set(CMAKE_C_FLAGS_DEBUG   "-Og -g3")
+set(CMAKE_C_FLAGS_RELEASE "-O2 -g")
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
+
+add_compile_options(${MCU_FLAGS} -ffunction-sections -fdata-sections -Wall -Wextra)
+add_link_options(${MCU_FLAGS})
 
 # ---------------------------------------------------------------------------
 # CMSIS: header del core Cortex-M4 e del device STM32G474
@@ -25,24 +30,40 @@ target_include_directories(cmsis INTERFACE
 target_compile_definitions(cmsis INTERFACE STM32G474xx)
 
 # ---------------------------------------------------------------------------
-# Firmware
+# HAL (guida par. 9, 19, 20)
+#   hal_api  : solo gli header comuni (hal/*.h)
+#   hal_stm32: implementazione con i registri; CMSIS e' PRIVATE, quindi chi
+#              usa la HAL NON puo' includere stm32g4xx.h (errore di compilazione)
+# ---------------------------------------------------------------------------
+add_library(hal_api INTERFACE)
+target_include_directories(hal_api INTERFACE ${CMAKE_SOURCE_DIR}/hal)
+
+add_library(hal_stm32 STATIC
+    hal/stm32/hal_system_stm32.c
+    hal/stm32/hal_timer_stm32.c
+    hal/stm32/hal_gpio_stm32.c
+    hal/stm32/hal_adc_stm32.c)
+target_link_libraries(hal_stm32 PUBLIC hal_api PRIVATE cmsis)
+target_include_directories(hal_stm32 PRIVATE ${CMAKE_SOURCE_DIR}/hal/stm32)
+
+# ---------------------------------------------------------------------------
+# Piattaforma: startup e SystemInit (CMSIS)
 # ---------------------------------------------------------------------------
 set(PLATFORM_DIR  ${CMAKE_SOURCE_DIR}/platform/stm32g474)
 set(LINKER_SCRIPT ${PLATFORM_DIR}/stm32g474re.ld)
 
-add_executable(firmware.elf
-    app/main.c
+add_library(platform OBJECT
     ${PLATFORM_DIR}/startup_stm32g474xx.s
     ${PLATFORM_DIR}/system_stm32g4xx.c)
+target_link_libraries(platform PRIVATE cmsis)
 
-target_link_libraries(firmware.elf PRIVATE cmsis)
-
-target_compile_options(firmware.elf PRIVATE
-    ${MCU_FLAGS} -ffunction-sections -fdata-sections
-    -Wall -Wextra)
+# ---------------------------------------------------------------------------
+# Firmware
+# ---------------------------------------------------------------------------
+add_executable(firmware.elf app/main.c)
+target_link_libraries(firmware.elf PRIVATE platform hal_stm32)
 
 target_link_options(firmware.elf PRIVATE
-    ${MCU_FLAGS}
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array usata dallo startup
     -T${LINKER_SCRIPT}
     -Wl,--gc-sections

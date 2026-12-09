@@ -1,59 +1,41 @@
 /*
  * main.c  --  Nucleo-G474RE: lampeggio LED (LD2 / PA5) con periodo letto da A0 (PA0 / ADC1_IN1)
  *
- * PASSO 1 del Lab 4: stesso comportamento del passo 0, ma
- *   - startup e vettori di interrupt NON sono piu' qui: arrivano da CMSIS
- *     (platform/stm32g474/startup_stm32g474xx.s + system_stm32g4xx.c)   -> risolve [NO-01] (in parte)
- *   - niente piu' indirizzi scritti a mano: si usano i nomi CMSIS
- *     (ADC1->CR, ADC_CR_ADEN, ...)                                        -> risolve [NO-02]
+ * PASSO 2 del Lab 4: tutti gli accessi ai registri sono spariti da qui e
+ * vivono nella HAL (hal/stm32/). main.c non include piu' stm32g4xx.h.
  *
- * I marcatori [NO-xx] ancora presenti verranno risolti nei passi successivi.
+ * Ancora da sistemare:
+ *   - main.c chiama direttamente la HAL (Application -> HAL e' vietato, guida par. 10.1)
+ *     e conosce pin e canali fisici                                       -> passo 3 (driver)
+ *   - il loop e' ancora bloccante [NO-09], nessun filtro [NO-10]          -> passo 3
+ *   - nessun watchdog [NO-12], nessuna gestione dei fault [NO-04]          -> passo 4
  */
 
 #include <stdint.h>
-#include "stm32g4xx.h"   /* header CMSIS del device: registri e bit con un nome */
+#include "hal_system.h"
+#include "hal_timer.h"
+#include "hal_gpio.h"
+#include "hal_adc.h"
 
-/* ---- Ancora globali [NO-03]: le sistemiamo al passo 3 ---- */
-int valore;
-int ritardo;
-int i, j;
-
-/* ---- Delay a ciclo vuoto [NO-05]: lo sostituiamo con SysTick al passo 2 ---- */
-void aspetta(int ms)
-{
-    for (i = 0; i < ms; i++)
-        for (j = 0; j < 1600; j++)
-            __NOP();                         /* intrinseco CMSIS al posto di __asm__ */
-}
+#define PIN_LED_LD2    GPIO_PIN(GPIO_PORT_A, 5)   /* LED verde della Nucleo */
+#define PIN_POT        GPIO_PIN(GPIO_PORT_A, 0)   /* connettore Arduino A0 */
+#define ADC_CH_POT     1u                         /* PA0 = ADC1_IN1 */
 
 int main(void)
 {
-    /* Clock: HSI16 di default [NO-06] (passo 2) */
-    RCC->AHB2ENR |= RCC_AHB2ENR_GPIOAEN | RCC_AHB2ENR_ADC12EN;
+    hal_system_init();                     /* clock dichiarato: HSI16 [NO-06] */
+    hal_timer_init();                      /* SysTick 1 ms al posto del ciclo vuoto [NO-05] */
+    hal_gpio_init(PIN_LED_LD2, GPIO_MODE_OUTPUT);   /* tocca solo PA5 [NO-07] */
+    hal_gpio_init(PIN_POT, GPIO_MODE_ANALOG);
+    hal_adc_init();                        /* con timeout [NO-08]... ma l'esito e' ignorato! */
 
-    GPIOA->MODER = 0xABFFF7FF;               /* ancora [NO-07]: lo correggiamo nella HAL GPIO */
+    while (1) {
+        uint16_t valore = 0;               /* variabili locali, non globali [NO-03] */
+        (void)hal_adc_read(ADC_CH_POT, &valore);
 
-    ADC12_COMMON->CCR |= ADC_CCR_CKMODE_0;   /* CKMODE = 01: clock sincrono HCLK/1 */
-    ADC1->CR &= ~ADC_CR_DEEPPWD;             /* esce da deep power down */
-    ADC1->CR |= ADC_CR_ADVREGEN;             /* abilita il regolatore interno */
-    aspetta(1);                              /* t_ADCVREG_STUP = 20 us (datasheet) */
-    ADC1->CR |= ADC_CR_ADCAL;                /* calibrazione */
-    while (ADC1->CR & ADC_CR_ADCAL);         /* [NO-08] senza timeout */
-    ADC1->SMPR1 = 7U << ADC_SMPR1_SMP1_Pos;  /* tempo di campionamento CH1 = 640.5 cicli */
-    ADC1->SQR1  = 1U << ADC_SQR1_SQ1_Pos;    /* 1 conversione (L=0), SQ1 = canale 1 (PA0) */
-    ADC1->CR |= ADC_CR_ADEN;
-    while (!(ADC1->ISR & ADC_ISR_ADRDY));    /* [NO-08] */
+        uint32_t ritardo = valore / 2u + 150u;
 
-    while (1) {                              /* [NO-09] super-loop bloccante */
-        ADC1->CR |= ADC_CR_ADSTART;
-        while (!(ADC1->ISR & ADC_ISR_EOC));  /* [NO-08] */
-        valore = ADC1->DR;                   /* [NO-10] */
-
-        ritardo = valore / 2 + 150;          /* ancora magico: lo spostiamo in un servizio al passo 3 */
-
-        GPIOA->ODR ^= GPIO_ODR_OD5;          /* [NO-11] */
-
-        aspetta(ritardo);                    /* [NO-05][NO-09] */
-        /* [NO-12] nessun watchdog (passo 4) */
+        hal_gpio_toggle(PIN_LED_LD2);      /* scrittura atomica via BSRR [NO-11] */
+        hal_timer_delay_ms(ritardo);       /* tempo vero, CPU in sleep... ma ancora bloccante [NO-09] */
     }
 }
