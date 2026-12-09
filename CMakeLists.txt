@@ -1,35 +1,52 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 
-# --- Cross-compilazione bare metal: va impostato PRIMA di project() ---
-set(CMAKE_SYSTEM_NAME      Generic)
-set(CMAKE_SYSTEM_PROCESSOR arm)
-set(CMAKE_C_COMPILER       arm-none-eabi-gcc)
-set(CMAKE_ASM_COMPILER     arm-none-eabi-gcc)
-set(CMAKE_OBJCOPY          arm-none-eabi-objcopy)
-set(CMAKE_SIZE             arm-none-eabi-size)
-set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+# Il compilatore NON si sceglie qui: lo sceglie il toolchain file
+# (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
+project(nucleo474_blink VERSION 0.1.0 LANGUAGES C ASM)
 
-project(blink_brutto C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(MCU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
-set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/stm32g474re.ld)
-
-# -O0 obbligatorio: il delay a ciclo vuoto e' "tarato" su questo (vedi [NO-05])
-set(CMAKE_C_FLAGS_DEBUG   "-O0 -g3")
+# -O0 ancora obbligatorio: il delay a ciclo vuoto e' "tarato" su questo [NO-05]
+set(CMAKE_C_FLAGS_DEBUG "-O0 -g3")
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-add_executable(firmware.elf main.c)
+# ---------------------------------------------------------------------------
+# CMSIS: header del core Cortex-M4 e del device STM32G474
+# ---------------------------------------------------------------------------
+add_library(cmsis INTERFACE)
+target_include_directories(cmsis INTERFACE
+    ${CMAKE_SOURCE_DIR}/third_party/cmsis/core
+    ${CMAKE_SOURCE_DIR}/third_party/cmsis/device_g4)
+target_compile_definitions(cmsis INTERFACE STM32G474xx)
+
+# ---------------------------------------------------------------------------
+# Firmware
+# ---------------------------------------------------------------------------
+set(PLATFORM_DIR  ${CMAKE_SOURCE_DIR}/platform/stm32g474)
+set(LINKER_SCRIPT ${PLATFORM_DIR}/stm32g474re.ld)
+
+add_executable(firmware.elf
+    app/main.c
+    ${PLATFORM_DIR}/startup_stm32g474xx.s
+    ${PLATFORM_DIR}/system_stm32g4xx.c)
+
+target_link_libraries(firmware.elf PRIVATE cmsis)
 
 target_compile_options(firmware.elf PRIVATE
-    ${MCU_FLAGS} -ffreestanding -fno-common -Wall)
+    ${MCU_FLAGS} -ffunction-sections -fdata-sections
+    -Wall -Wextra)
 
 target_link_options(firmware.elf PRIVATE
     ${MCU_FLAGS}
-    -nostdlib -nostartfiles
+    --specs=nano.specs   # newlib-nano: fornisce __libc_init_array usata dallo startup
     -T${LINKER_SCRIPT}
     -Wl,--gc-sections
+    -Wl,--print-memory-usage
     -Wl,-Map=${CMAKE_BINARY_DIR}/firmware.map)
 
 set_target_properties(firmware.elf PROPERTIES LINK_DEPENDS ${LINKER_SCRIPT})
@@ -41,14 +58,12 @@ add_custom_command(TARGET firmware.elf POST_BUILD
     BYPRODUCTS firmware.bin firmware.hex)
 
 # --- Flash sulla scheda ---
-# cmake --build build --target flash          (st-flash, stlink-tools)
 add_custom_target(flash
     COMMAND st-flash --reset write firmware.bin 0x08000000
     DEPENDS firmware.elf
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     USES_TERMINAL)
 
-# cmake --build build --target flash-openocd  (alternativa con OpenOCD)
 add_custom_target(flash-openocd
     COMMAND openocd -f interface/stlink.cfg -f target/stm32g4x.cfg
             -c "program firmware.elf verify reset exit"
