@@ -1,0 +1,1 @@
+/usr/bin/arm-none-eabi-gcc -O0 -g3 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -nostdlib -nostartfiles -T/home/lba/src/STM/Nucleo474/stm32g474re.ld -Wl,--gc-sections -Wl,-Map=/home/lba/src/STM/Nucleo474/build/firmware.map CMakeFiles/firmware.elf.dir/main.c.obj -o firmware.elf 

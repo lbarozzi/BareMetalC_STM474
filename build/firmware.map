@@ -1,0 +1,111 @@
+
+Discarded input sections
+
+ .group         0x00000000        0xc CMakeFiles/firmware.elf.dir/main.c.obj
+ .group         0x00000000        0xc CMakeFiles/firmware.elf.dir/main.c.obj
+ .data          0x00000000        0x0 CMakeFiles/firmware.elf.dir/main.c.obj
+
+Memory Configuration
+
+Name             Origin             Length             Attributes
+FLASH            0x08000000         0x00080000         xr
+RAM              0x20000000         0x00018000         xrw
+*default*        0x00000000         0xffffffff
+
+Linker script and memory map
+
+LOAD CMakeFiles/firmware.elf.dir/main.c.obj
+                0x20018000                        _estack = (ORIGIN (RAM) + LENGTH (RAM))
+
+.isr_vector     0x08000000       0x40
+ *(.isr_vector)
+ .isr_vector    0x08000000       0x40 CMakeFiles/firmware.elf.dir/main.c.obj
+                0x08000000                vettori
+
+.text           0x08000040      0x1b8
+ *(.text*)
+ .text          0x08000040      0x1b8 CMakeFiles/firmware.elf.dir/main.c.obj
+                0x08000040                Default_Handler
+                0x08000048                Reset_Handler
+                0x080000a4                aspetta
+                0x080000fc                main
+ *(.rodata*)
+                0x080001f8                        . = ALIGN (0x4)
+                0x080001f8                        _sidata = LOADADDR (.data)
+
+.glue_7         0x080001f8        0x0
+ .glue_7        0x080001f8        0x0 linker stubs
+
+.glue_7t        0x080001f8        0x0
+ .glue_7t       0x080001f8        0x0 linker stubs
+
+.vfp11_veneer   0x080001f8        0x0
+ .vfp11_veneer  0x080001f8        0x0 linker stubs
+
+.v4_bx          0x080001f8        0x0
+ .v4_bx         0x080001f8        0x0 linker stubs
+
+.iplt           0x080001f8        0x0
+ .iplt          0x080001f8        0x0 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.rel.dyn        0x080001f8        0x0
+ .rel.iplt      0x080001f8        0x0 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.data           0x20000000        0x0 load address 0x080001f8
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _sdata = .
+ *(.data*)
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _edata = .
+
+.igot.plt       0x20000000        0x0 load address 0x080001f8
+ .igot.plt      0x20000000        0x0 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.bss            0x20000000       0x10 load address 0x080001f8
+                0x20000000                        . = ALIGN (0x4)
+                0x20000000                        _sbss = .
+ *(.bss*)
+ .bss           0x20000000       0x10 CMakeFiles/firmware.elf.dir/main.c.obj
+                0x20000000                valore
+                0x20000004                ritardo
+                0x20000008                i
+                0x2000000c                j
+ *(COMMON)
+                0x20000010                        . = ALIGN (0x4)
+                0x20000010                        _ebss = .
+OUTPUT(firmware.elf elf32-littlearm)
+LOAD linker stubs
+
+.debug_info     0x00000000      0x19d
+ .debug_info    0x00000000      0x19d CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_abbrev   0x00000000      0x128
+ .debug_abbrev  0x00000000      0x128 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_aranges  0x00000000       0x20
+ .debug_aranges
+                0x00000000       0x20 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_macro    0x00000000      0xe6a
+ .debug_macro   0x00000000       0x56 CMakeFiles/firmware.elf.dir/main.c.obj
+ .debug_macro   0x00000056      0xac6 CMakeFiles/firmware.elf.dir/main.c.obj
+ .debug_macro   0x00000b1c      0x34e CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_line     0x00000000      0x1a5
+ .debug_line    0x00000000      0x1a5 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_str      0x00000000     0x38d2
+ .debug_str     0x00000000     0x38d2 CMakeFiles/firmware.elf.dir/main.c.obj
+                               0x3a35 (size before relaxing)
+
+.comment        0x00000000       0x26
+ .comment       0x00000000       0x26 CMakeFiles/firmware.elf.dir/main.c.obj
+                                 0x27 (size before relaxing)
+
+.ARM.attributes
+                0x00000000       0x34
+ .ARM.attributes
+                0x00000000       0x34 CMakeFiles/firmware.elf.dir/main.c.obj
+
+.debug_frame    0x00000000       0x8c
+ .debug_frame   0x00000000       0x8c CMakeFiles/firmware.elf.dir/main.c.obj

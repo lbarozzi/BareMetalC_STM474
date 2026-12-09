@@ -1,0 +1,8 @@
+[
+{
+  "directory": "/home/lba/src/STM/Nucleo474/build",
+  "command": "/usr/bin/arm-none-eabi-gcc   -O0 -g3 -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard -ffreestanding -fno-common -Wall -o CMakeFiles/firmware.elf.dir/main.c.obj -c /home/lba/src/STM/Nucleo474/main.c",
+  "file": "/home/lba/src/STM/Nucleo474/main.c",
+  "output": "CMakeFiles/firmware.elf.dir/main.c.obj"
+}
+]
