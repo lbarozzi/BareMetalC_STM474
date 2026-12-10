@@ -70,7 +70,9 @@ target_link_libraries(platform PRIVATE cmsis)
 # ---------------------------------------------------------------------------
 # Firmware
 # ---------------------------------------------------------------------------
-add_executable(firmware.elf app/main.c)
+add_executable(firmware.elf
+    app/main.c
+    app/blink_app.c)
 target_link_libraries(firmware.elf PRIVATE platform drivers services)
 
 target_link_options(firmware.elf PRIVATE
