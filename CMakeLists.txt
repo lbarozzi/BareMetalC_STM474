@@ -40,6 +40,14 @@ target_include_directories(hal PUBLIC ${CMAKE_SOURCE_DIR}/hal)
 target_link_libraries(hal PRIVATE cmsis)
 
 # ---------------------------------------------------------------------------
+# PASSO 10: Services, logica pura. Nessun legame con hal o cmsis: se un file di
+# services/ include stm32g4xx.h o hal_*.h, la compilazione fallisce.
+# ---------------------------------------------------------------------------
+add_library(services STATIC
+    services/blink_rate.c)
+target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
+
+# ---------------------------------------------------------------------------
 # PASSO 06: avvio della MCU fuori da main.c (startup e SystemInit di CMSIS)
 # ---------------------------------------------------------------------------
 set(PLATFORM_DIR  ${CMAKE_SOURCE_DIR}/platform/stm32g474)
@@ -54,7 +62,7 @@ target_link_libraries(platform PRIVATE cmsis)
 # Firmware
 # ---------------------------------------------------------------------------
 add_executable(firmware.elf app/main.c)
-target_link_libraries(firmware.elf PRIVATE platform hal)
+target_link_libraries(firmware.elf PRIVATE platform hal services)
 
 target_link_options(firmware.elf PRIVATE
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array chiamata dallo startup

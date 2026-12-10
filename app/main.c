@@ -18,6 +18,8 @@
  *   con il contatore dei millisecondi (puntatore get_ms). Il potenziometro e'
  *   letto ogni 20 ms: girandolo, il lampeggio cambia SUBITO, senza aspettare
  *   la fine di un ritardo di 2 secondi.
+ * PASSO 10 -- La formula ha un nome (services/blink_rate.c) e le letture
+ *   sono filtrate con una media mobile: il lampeggio non "trema" piu'.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
@@ -27,6 +29,7 @@
 #include "hal_adc.h"
 #include "hal_gpio.h"
 #include "hal_timer.h"
+#include "blink_rate.h"
 
 /* ---- PASSO 01: da dove arriva il valore analogico? Lo decide l'init ---- */
 static HalStatus (*read_analog_value)(uint16_t *out_value);   /* PASSO 08: restituisce un esito */
@@ -61,6 +64,8 @@ int main(void)
 
     GpioState led = GPIO_PIN_LOW;            /* stato del LED: lo ricorda main, non il registro ODR */
     uint32_t ritardo = RITARDO_GUASTO_MS;    /* PASSO 09: vive fuori dal loop, lo aggiorna la lettura */
+    AdcFilter filtro;                        /* PASSO 10: stato del filtro, locale a main */
+    adc_filter_init(&filtro);
     uint32_t t_lettura = get_ms();           /* istante dell'ultima lettura */
     uint32_t t_led     = get_ms();           /* istante dell'ultimo cambio del LED */
 
@@ -76,7 +81,8 @@ int main(void)
             t_lettura = now;
             uint16_t valore;
             if (read_analog_value(&valore) == HAL_OK) {
-                ritardo = valore / 2u + 150u;        /* 150..2197 ms, formula magica [NO-02]; nessun filtro [NO-10] */
+                uint16_t media = adc_filter_add(&filtro, valore);   /* PASSO 10: filtro (non piu' [NO-10]) */
+                ritardo = blink_period_from_adc(media);             /* PASSO 10: formula con nome (non piu' [NO-02]) */
             } else {
                 ritardo = RITARDO_GUASTO_MS;         /* guasto visibile, non un LED fermo */
             }
@@ -99,7 +105,7 @@ int main(void)
  *  PERCHE' E' SBAGLIATO
  * ============================================================================
  * [NO-01] Monolitico: vettori, startup, driver e logica nello stesso file. (risolto)
- * [NO-02] Numeri magici e indirizzi a mano.
+ * [NO-02] Numeri magici e indirizzi a mano. (risolto)
  * [NO-03] Globali ovunque, anche i contatori dei for. (risolto)
  * [NO-04] Unico Default_Handler per tutti i fault.
  * [NO-05] Delay a ciclo vuoto: dipende da clock e ottimizzazione.
@@ -107,7 +113,7 @@ int main(void)
  * [NO-07] Scrittura secca di GPIOA_MODER: riconfigura TUTTI i pin della porta.
  * [NO-08] while() di polling senza timeout. (risolto)
  * [NO-09] Super-loop completamente bloccante. (risolto)
- * [NO-10] Una sola lettura ADC, senza filtro.
+ * [NO-10] Una sola lettura ADC, senza filtro. (risolto)
  * [NO-11] ODR ^= ... e' un read-modify-write non atomico.
  * [NO-12] Nessun watchdog.
  * (spiegazione completa: git show lab4-step0:main.c)
