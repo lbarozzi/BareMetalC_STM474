@@ -2,11 +2,14 @@
  * hal_adc.c -- implementazione di hal_adc.h per STM32G474.
  * Livello: HAL.
  *
+ * Richiede hal_timer_init() gia' eseguita (usa hal_timer_delay_ms).
+ *
  * PASSO 01: e' lo stesso codice che stava in main.c, solo SPOSTATO qui.
  * Restano i difetti [NO-xx]: li correggeremo nei prossimi passi,
  * ma ora sappiamo DOVE correggerli: in un solo file.
  */
 #include "hal_adc.h"
+#include "hal_timer.h"
 
 /* Registri: ancora indirizzi scritti a mano [NO-02] (passo 05) */
 #define REG(addr) (*(volatile uint32_t *)(addr))
@@ -19,13 +22,6 @@
 #define ADC1_DR       REG(0x50000040)
 #define ADC12_CCR     REG(0x50000308)
 
-/* Attesa per l'avvio del regolatore (>= 20 us): ciclo vuoto [NO-05] (passo 03) */
-static void wait_regulator(void)
-{
-    for (volatile uint32_t n = 0; n < 1600u; n++) {
-    }
-}
-
 void hal_adc_init(void)
 {
     RCC_AHB2ENR |= (1 << 13);                /* clock ADC12 */
@@ -33,7 +29,7 @@ void hal_adc_init(void)
     ADC12_CCR |= (1 << 16);                  /* CKMODE = HCLK/1 */
     ADC1_CR &= ~(1u << 29);                  /* esce da deep power down */
     ADC1_CR |= (1 << 28);                    /* abilita regolatore */
-    wait_regulator();
+    hal_timer_delay_ms(1);                   /* PASSO 03: >= 20 us per il regolatore, ora misurati davvero */
     ADC1_CR |= (1u << 31);                   /* calibrazione */
     while (ADC1_CR & (1u << 31));            /* attesa senza timeout [NO-08] */
     ADC1_SMPR1 = 7 << 3;                     /* sampling CH1 */

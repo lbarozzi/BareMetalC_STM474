@@ -14,8 +14,8 @@ project(blink_brutto C)
 set(MCU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
 set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/stm32g474re.ld)
 
-# -O0 obbligatorio: il delay a ciclo vuoto e' "tarato" su questo (vedi [NO-05])
-set(CMAKE_C_FLAGS_DEBUG   "-O0 -g3")
+# PASSO 03: il tempo lo misura il SysTick, -O0 non e' piu' obbligatorio [NO-05]
+set(CMAKE_C_FLAGS_DEBUG   "-Og -g3")
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
@@ -23,7 +23,8 @@ endif()
 add_executable(firmware.elf
     main.c
     hal/hal_adc.c
-    hal/hal_gpio.c)
+    hal/hal_gpio.c
+    hal/hal_timer.c)
 
 # La cartella hal/ contiene le interfacce (hal_*.h) usate da main.c
 target_include_directories(firmware.elf PRIVATE ${CMAKE_SOURCE_DIR}/hal)

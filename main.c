@@ -4,7 +4,8 @@
  * PASSO 01 -- La lettura di A0 e' nella HAL (hal/hal_adc.c), chiamata
  *   tramite il puntatore read_analog_value impostato nell'init.
  * PASSO 02 -- Stessa cosa per l'uscita: hal/hal_gpio.c, puntatore set_output_pin.
- *   main.c non contiene piu' nessun registro GPIO.
+ * PASSO 03 -- Il ritardo usa il SysTick (hal/hal_timer.c), puntatore delay_ms.
+ *   Sparisce aspetta(): ora il tempo non dipende piu' dall'ottimizzazione.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
@@ -12,17 +13,20 @@
 #include <stdint.h>
 #include "hal_adc.h"
 #include "hal_gpio.h"
+#include "hal_timer.h"
 
 /* ---- Variabili globali per tutto, anche dove basterebbe una locale [NO-03] ---- */
 int valore;
 int ritardo;
-int i, j;
 
 /* ---- PASSO 01: da dove arriva il valore analogico? Lo decide l'init ---- */
 static uint16_t (*read_analog_value)(void);
 
 /* ---- PASSO 02: su quale uscita scriviamo? Lo decide l'init ---- */
 static void (*set_output_pin)(GpioPin pin, GpioState state);
+
+/* ---- PASSO 03: come aspettiamo? Lo decide l'init ---- */
+static void (*delay_ms)(uint32_t ms);
 
 /* ---- Startup scritto a mano dentro main.c [NO-01] ---- */
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
@@ -35,7 +39,8 @@ const void *vettori[16] = {
     Reset_Handler,
     Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
     0, 0, 0, 0,
-    Default_Handler, Default_Handler, 0, Default_Handler, Default_Handler,
+    Default_Handler, Default_Handler, 0, Default_Handler,
+    SysTick_Handler,                         /* PASSO 03: vettore 15 = interrupt del SysTick */
 };
 
 int main(void);
@@ -49,17 +54,12 @@ void Reset_Handler(void)
     while (1);
 }
 
-/* ---- Delay a ciclo vuoto, "tarato" a occhio [NO-05] ---- */
-void aspetta(int ms)
-{
-    for (i = 0; i < ms; i++)
-        for (j = 0; j < 1600; j++)   /* 1600? boh, a 16 MHz con -O0 piu' o meno va [NO-05] */
-            __asm__("nop");
-}
-
 int main(void)
 {
     /* Clock: si resta su HSI16 di default e si spera che vada bene [NO-06] */
+    hal_timer_init();                        /* PASSO 03: per primo, l'ADC lo usa per le sue attese */
+    delay_ms = hal_timer_delay_ms;           /* PASSO 03: il loop aspettera' da qui */
+
     hal_gpio_init_output(PIN_STATUS_LED);    /* PASSO 02: tocca solo PA5 (non piu' [NO-07]) */
     set_output_pin = hal_gpio_write;         /* PASSO 02: il loop scrivera' da qui */
 
@@ -77,7 +77,7 @@ int main(void)
         led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
         set_output_pin(PIN_STATUS_LED, led); /* scrittura atomica via BSRR (non piu' [NO-11]) */
 
-        aspetta(ritardo);                    /* CPU al 100% per niente [NO-05][NO-09] */
+        delay_ms((uint32_t)ritardo);         /* tempo vero, CPU in sleep (non piu' [NO-05]), ma ancora bloccante [NO-09] */
         /* nessun watchdog: se qualcosa si pianta, si pianta per sempre [NO-12] */
     }
 }
