@@ -21,6 +21,7 @@
 static const UiIo *io;
 static bool        available;
 static uint32_t    t_draw;
+static uint32_t    t_retry;      /* PASSO 23: ultimo tentativo di ricollegamento */
 static uint32_t    max_step_ms;  /* tempo massimo speso in ui_step() */
 
 /* ---- Numeri in testo senza printf (printf di newlib: +20 KB di flash) ---- */
@@ -81,33 +82,47 @@ static void draw_screen(void)
 
 HalStatus ui_init(const UiIo *ui_io, bool display_ok)
 {
-    if (ui_io == 0 || ui_io->write_page == 0 || ui_io->get_ms == 0) {
+    if (ui_io == 0 || ui_io->write_page == 0 || ui_io->get_ms == 0 || ui_io->reconnect == 0) {
         return HAL_ERR_PARAM;
     }
     io          = ui_io;
     available   = display_ok;
     t_draw      = io->get_ms() - UI_REFRESH_MS;   /* primo disegno subito */
+    t_retry     = io->get_ms();
     max_step_ms = 0u;
+    gfx_invalidate();                    /* al primo giro il display va riempito tutto */
     return HAL_OK;
 }
 
 void ui_step(void)
 {
+    uint32_t start = io->get_ms();
+
     if (!available) {
+        /* PASSO 23: display assente o staccato -> ogni tanto si riprova */
+        if ((start - t_retry) >= UI_RETRY_MS) {
+            t_retry = start;
+            if (io->reconnect() == HAL_OK) {
+                available = true;
+                gfx_invalidate();            /* il display riparte vuoto: va ridisegnato tutto */
+            }
+        }
         return;
     }
-    uint32_t start = io->get_ms();
 
     if ((start - t_draw) >= UI_REFRESH_MS) {
         t_draw = start;
-        draw_screen();
-        /* PASSO 22: invio di TUTTE le pagine, anche quelle che non sono cambiate.
-           8 x ~3,3 ms a 400 kHz: il super-loop resta fermo qui per quasi 30 ms. */
-        for (uint8_t p = 0; p < GFX_PAGES; p++) {
-            if (io->write_page(p, gfx_get_page(p)) != HAL_OK) {
-                available = false;           /* display staccato: per ora si smette (passo 23) */
-                return;
-            }
+        draw_screen();                       /* solo RAM: microsecondi */
+    }
+
+    /* PASSO 23: al massimo UNA pagina (129 byte, ~3 ms a 400 kHz) per giro,
+       e solo se e' cambiata. Il super-loop non resta mai fermo a lungo. */
+    uint8_t page;
+    const uint8_t *data;
+    if (gfx_next_changed_page(&page, &data)) {
+        if (io->write_page(page, data) != HAL_OK) {
+            available = false;               /* display staccato: si riprovera' tra UI_RETRY_MS */
+            t_retry   = start;
         }
     }
 

@@ -7,6 +7,8 @@
  * Il framebuffer ha la stessa organizzazione della RAM del display:
  * [pagina][colonna], ogni byte = 8 pixel in verticale (bit 0 = in alto).
  * PASSO 22: rettangoli e barra proporzionale.
+ * PASSO 23: copia di cio' che il display mostra gia'; gfx_next_changed_page()
+ *   restituisce solo le pagine cambiate, una alla volta.
  */
 #ifndef GFX_H
 #define GFX_H
@@ -39,5 +41,15 @@ void gfx_bar(int x, int y, int w, int h, uint32_t value, uint32_t max);
 
 /** I 128 byte della pagina `page` (0..7), pronti per sh1106_write_page(). */
 const uint8_t *gfx_get_page(uint8_t page);
+
+/**
+ * PASSO 23: cerca una pagina diversa da quella inviata l'ultima volta. Se la trova:
+ * la segna come inviata, mette il numero in *page e il puntatore ai 128 byte
+ * in *data e ritorna true. Una pagina per chiamata: non blocca il super-loop.
+ */
+bool gfx_next_changed_page(uint8_t *page, const uint8_t **data);
+
+/** PASSO 23: considera tutte le pagine "da inviare" (es. display appena ricollegato). */
+void gfx_invalidate(void);
 
 #endif /* GFX_H */

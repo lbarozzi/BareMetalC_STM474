@@ -9,6 +9,11 @@
 /* 8 x 128 = 1 KB di RAM: allocazione statica, niente malloc (guida par. 2.2) */
 static uint8_t framebuffer[GFX_PAGES][GFX_WIDTH];
 
+/* PASSO 23: copia di cio' che il display sta mostrando (altro KB di RAM) */
+static uint8_t sent[GFX_PAGES][GFX_WIDTH];
+static uint8_t next_scan;               /* da dove riprendere la ricerca (giro circolare) */
+static bool    sent_valid;              /* false = "sent" non affidabile: inviare tutto */
+
 void gfx_clear(void)
 {
     memset(framebuffer, 0, sizeof framebuffer);
@@ -83,4 +88,29 @@ void gfx_bar(int x, int y, int w, int h, uint32_t value, uint32_t max)
 const uint8_t *gfx_get_page(uint8_t page)
 {
     return (page < GFX_PAGES) ? framebuffer[page] : 0;
+}
+
+bool gfx_next_changed_page(uint8_t *page, const uint8_t **data)
+{
+    for (uint8_t n = 0; n < GFX_PAGES; n++) {
+        uint8_t p = (uint8_t)((next_scan + n) % GFX_PAGES);
+        if (!sent_valid || memcmp(framebuffer[p], sent[p], GFX_WIDTH) != 0) {
+            memcpy(sent[p], framebuffer[p], GFX_WIDTH);
+            next_scan = (uint8_t)((p + 1u) % GFX_PAGES);
+            if (p == GFX_PAGES - 1u) {
+                sent_valid = true;      /* completato un giro intero: ora "sent" e' affidabile */
+            }
+            *page = p;
+            *data = sent[p];            /* copia stabile: resta valida anche se si ridisegna */
+            return true;
+        }
+    }
+    sent_valid = true;
+    return false;
+}
+
+void gfx_invalidate(void)
+{
+    sent_valid = false;
+    next_scan  = 0u;
 }

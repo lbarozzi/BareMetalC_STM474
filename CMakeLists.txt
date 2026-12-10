@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
 # PASSO 14: senza toolchain file (preset "host") si compila per il PC
 # e si costruiscono i test invece del firmware (guida par. 16.2).
-project(nucleo474_blink VERSION 0.22.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 1.0.0 LANGUAGES C ASM)
 
 # PASSO 15: esercizio del watchdog.  cmake --preset firmware -DLAB_PROVA_BLOCCO=ON
 option(LAB_PROVA_BLOCCO "Blocca il programma quando il potenziometro e' a fondo corsa" OFF)

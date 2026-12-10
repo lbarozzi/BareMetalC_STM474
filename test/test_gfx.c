@@ -68,6 +68,49 @@ static void test_rect_partly_off_screen_is_clipped(void)
     CHECK(gfx_get_pixel(127, 63));
 }
 
+static void drain(void)
+{
+    uint8_t page;
+    const uint8_t *data;
+    while (gfx_next_changed_page(&page, &data)) {
+    }
+}
+
+static void test_only_changed_pages_are_reported(void)
+{
+    uint8_t page;
+    const uint8_t *data;
+    gfx_clear();
+    gfx_invalidate();
+    int first = 0;
+    while (gfx_next_changed_page(&page, &data)) first++;
+    CHECK_EQ(8, first);                   /* dopo gfx_invalidate si invia tutto */
+
+    CHECK(!gfx_next_changed_page(&page, &data));   /* niente di nuovo */
+
+    gfx_set_pixel(0, 20, true);           /* riga 20 -> pagina 2 */
+    CHECK(gfx_next_changed_page(&page, &data));
+    CHECK_EQ(2, page);
+    CHECK_EQ(1u << 4, data[0]);           /* 20 % 8 = bit 4 */
+    CHECK(!gfx_next_changed_page(&page, &data));
+
+    gfx_clear();                          /* ridisegno identico: nessun invio */
+    gfx_set_pixel(0, 20, true);
+    CHECK(!gfx_next_changed_page(&page, &data));
+}
+
+static void test_all_white_page_is_sent_after_invalidate(void)
+{
+    uint8_t page;
+    const uint8_t *data;
+    gfx_clear();
+    gfx_fill_rect(0, 0, 128, 8, true);    /* pagina 0 tutta a 0xFF */
+    drain();
+    gfx_invalidate();
+    CHECK(gfx_next_changed_page(&page, &data));
+    CHECK_EQ(0, page);                    /* anche se uguale alla copia, va reinviata */
+}
+
 int main(void)
 {
     RUN_TEST(test_pixel_set_and_clear);
@@ -77,5 +120,7 @@ int main(void)
     RUN_TEST(test_lowercase_renders_as_uppercase);
     RUN_TEST(test_bar_fill_is_proportional);
     RUN_TEST(test_rect_partly_off_screen_is_clipped);
+    RUN_TEST(test_only_changed_pages_are_reported);
+    RUN_TEST(test_all_white_page_is_sent_after_invalidate);
     return TEST_SUMMARY();
 }

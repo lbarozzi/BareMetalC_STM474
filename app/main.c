@@ -18,6 +18,8 @@
  * PASSO 20 -- Driver SH1106: il display si accende con tutti i pixel bianchi.
  * PASSO 21 -- Framebuffer e font (services/gfx): sul display compare "HELLO".
  * PASSO 22 -- La UI (app/ui.c) mostra stato, periodo e potenziometro.
+ * PASSO 23 -- Refresh incrementale (una pagina cambiata per giro) e
+ *   ricollegamento automatico del display. Versione finale del laboratorio.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -59,7 +61,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step22 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step23 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -113,10 +115,11 @@ static void segnala_display(bool trovato)
     hal_timer_delay_ms(500);
 }
 
-/* PASSO 22: la vtable della UI, con il driver vero del display */
+/* PASSO 22/23: la vtable della UI, con il driver vero del display */
 static const UiIo ui_io = {
     .write_page = sh1106_write_page,
     .get_ms     = hal_timer_get_ms,
+    .reconnect  = sh1106_init,          /* PASSO 23 */
 };
 
 int main(void)
