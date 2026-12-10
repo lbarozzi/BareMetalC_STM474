@@ -1,5 +1,0 @@
-/home/lba/src/STM/Nucleo474/build/CMakeFiles/firmware.elf.dir
-/home/lba/src/STM/Nucleo474/build/CMakeFiles/flash.dir
-/home/lba/src/STM/Nucleo474/build/CMakeFiles/flash-openocd.dir
-/home/lba/src/STM/Nucleo474/build/CMakeFiles/edit_cache.dir
-/home/lba/src/STM/Nucleo474/build/CMakeFiles/rebuild_cache.dir
