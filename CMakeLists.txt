@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.20)
 # Un solo CMakeLists.txt, due piattaforme (guida par. 16.2 e 22.2):
 #   preset "firmware" -> toolchain arm-none-eabi -> HAL STM32 -> firmware.elf
 #   preset "host"     -> gcc del PC             -> HAL mock  -> test eseguibili
-project(nucleo474_blink VERSION 0.5.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.6.0 LANGUAGES C ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -58,7 +58,8 @@ if(PLATFORM STREQUAL "stm32")
         hal/stm32/hal_gpio_stm32.c
         hal/stm32/hal_adc_stm32.c
         hal/stm32/hal_watchdog_stm32.c
-        hal/stm32/hal_fault_stm32.c)
+        hal/stm32/hal_fault_stm32.c
+        hal/stm32/hal_i2c_stm32.c)
     # CMSIS e' PRIVATE: fuori dalla HAL nessuno puo' includere stm32g4xx.h
     target_link_libraries(hal_impl PUBLIC hal_api PRIVATE cmsis)
     target_include_directories(hal_impl PRIVATE ${CMAKE_SOURCE_DIR}/hal/stm32)
@@ -67,7 +68,8 @@ else()
         hal/mock/hal_system_mock.c
         hal/mock/hal_timer_mock.c
         hal/mock/hal_gpio_mock.c
-        hal/mock/hal_adc_mock.c)
+        hal/mock/hal_adc_mock.c
+        hal/mock/hal_i2c_mock.c)
     target_link_libraries(hal_impl PUBLIC hal_api)
     target_include_directories(hal_impl PRIVATE ${CMAKE_SOURCE_DIR}/hal/mock)
 endif()
@@ -84,7 +86,8 @@ add_library(drivers STATIC
     drivers/board.c
     drivers/led_driver.c
     drivers/pot_driver.c
-    drivers/button_driver.c)
+    drivers/button_driver.c
+    drivers/ssd1306_driver.c)
 target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
 # PRIVATE: i driver usano la HAL, ma chi usa i driver NON vede gli header hal_*.h
 # (regola "Application -> HAL vietato" verificata dal compilatore)
@@ -92,14 +95,18 @@ target_link_libraries(drivers PRIVATE hal)
 
 add_library(services STATIC
     services/blink_rate.c
-    services/debounce.c)
+    services/debounce.c
+    services/font5x7.c
+    services/gfx.c)
 target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
 target_link_libraries(services PUBLIC drivers)
 
 add_library(app STATIC
-    app/blink_app.c)
+    app/blink_app.c
+    app/ui.c)
 target_include_directories(app PUBLIC ${CMAKE_SOURCE_DIR}/app)
 target_link_libraries(app PUBLIC services)
+target_compile_definitions(app PRIVATE FW_VERSION="${PROJECT_VERSION}")
 
 # ---------------------------------------------------------------------------
 # Piattaforma STM32: startup, linker script, firmware.elf, flash
@@ -166,4 +173,7 @@ if(PLATFORM STREQUAL "mock")
     add_unit_test(test_debounce   services)
     add_unit_test(test_drivers    drivers hal)
     add_unit_test(test_blink_app  app hal)
+    add_unit_test(test_gfx        services)
+    add_unit_test(test_ssd1306    drivers hal)
+    add_unit_test(test_ui         app hal)
 endif()
