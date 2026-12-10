@@ -3,14 +3,14 @@
  * Livello: Application.
  *
  * PASSO 12: contiene il codice che dal passo 01 al passo 11 stava in main.c.
- * PASSO 13: i tre puntatori separati diventano un unico puntatore a BlinkAppIo.
- *   Nessun #include di driver o HAL (tranne hal_common.h per HalStatus).
- * PASSO 15: con l'opzione CMake LAB_PROVA_BLOCCO=ON, girando il potenziometro
- *   a fondo corsa il programma si blocca apposta (per vedere il watchdog).
- * PASSO 16: con LAB_PROVA_FAULT=ON, a fondo corsa si divide per zero (fault).
- * PASSO 17: pulsante con debounce; ogni pressione alterna pausa e lampeggio.
- *   Lo stato ora e' descritto da DUE booleani (in_pausa, e il guasto implicito
- *   in ritardo == RITARDO_GUASTO_MS): che succede se servono entrambi? (passo 18)
+ * PASSO 13: le funzioni del mondo esterno arrivano dalla vtable BlinkAppIo.
+ * PASSO 15/16: opzioni LAB_PROVA_BLOCCO / LAB_PROVA_FAULT (potenziometro a fondo corsa).
+ * PASSO 17: pulsante con debounce.
+ * PASSO 18: i booleani diventano una macchina a stati switch/case (guida par. 25).
+ *   Il ciclo e' diviso in tre fasi (guida par. 27.2):
+ *     1. ingressi  -> producono EVENTI
+ *     2. logica    -> la macchina a stati decide lo STATO
+ *     3. uscite    -> dipendono solo dallo stato
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -18,23 +18,122 @@
 #include "blink_rate.h"
 #include "debounce.h"
 
-#define RITARDO_GUASTO_MS  50u    /* lampeggio veloce = "il sensore non risponde" */
-#define PERIODO_LETTURA_MS 20u    /* il potenziometro si legge 50 volte al secondo */
-#define PERIODO_PULSANTE_MS 10u   /* PASSO 17: il pulsante si campiona ogni 10 ms... */
+#define RITARDO_GUASTO_MS   50u   /* lampeggio veloce = "il sensore non risponde" */
+#define PERIODO_LETTURA_MS  20u   /* il potenziometro si legge 50 volte al secondo */
+#define PERIODO_PULSANTE_MS 10u   /* il pulsante si campiona ogni 10 ms... */
 #define CAMPIONI_STABILI     3u   /* ...e deve restare uguale per 3 campioni = 30 ms */
 
-/* ---- PASSO 13: un solo puntatore alla "tabella" delle funzioni ---- */
+/* Eventi: cosa e' successo (guida par. 23.2) */
+typedef enum {
+    EVT_NONE = 0,
+    EVT_BUTTON,        /* pulsante premuto (gia' filtrato) */
+    EVT_SENSOR_OK,     /* lettura del potenziometro riuscita */
+    EVT_SENSOR_FAIL,   /* lettura fallita */
+} AppEvent;
+
 static const BlinkAppIo *io;
 
-/* ---- Stato dell'applicazione: static = visibile solo in questo file ---- */
+static AppState  state;
+static bool      sensore_ok;             /* esito dell'ultima lettura: serve alla guard condition */
 static bool      led_acceso;
 static uint32_t  ritardo;
 static uint32_t  t_lettura;
+static uint32_t  t_pulsante;
 static uint32_t  t_led;
 static AdcFilter filtro;
-static Debounce  pulsante;               /* PASSO 17 */
-static uint32_t  t_pulsante;
-static bool      in_pausa;
+static Debounce  pulsante;
+
+/* ---- 1. Ingressi: producono eventi ------------------------------------ */
+
+static AppEvent poll_button(void)
+{
+    bool premuto;
+    if (io->read_button(&premuto) != HAL_OK) {
+        return EVT_NONE;
+    }
+    return debounce_update(&pulsante, premuto) ? EVT_BUTTON : EVT_NONE;
+}
+
+static AppEvent poll_sensor(void)
+{
+    uint16_t valore;
+    if (io->read_pot(&valore) != HAL_OK) {
+        sensore_ok = false;
+        return EVT_SENSOR_FAIL;
+    }
+#ifdef LAB_PROVA_BLOCCO
+    if (valore > 4000u) {
+        for (;;) {
+        }                                /* blocco provocato: solo il watchdog ci tira fuori */
+    }
+#endif
+#ifdef LAB_PROVA_FAULT
+    if (valore > 4000u) {
+        volatile uint32_t zero = 0u;     /* volatile: il compilatore non puo' "vedere" lo zero */
+        valore = (uint16_t)(1000u / zero);   /* UsageFault -> fault handler -> reset */
+    }
+#endif
+    sensore_ok = true;
+    ritardo = blink_period_from_adc(adc_filter_add(&filtro, valore));
+    return EVT_SENSOR_OK;
+}
+
+/* ---- 2. Logica: la macchina a stati (guida par. 25.1) ----------------- */
+
+static void enter_state(AppState next, uint32_t now)
+{
+    state = next;
+    t_led = now;
+    led_acceso = false;                  /* azione d'ingresso comune: si parte da LED spento */
+    (void)io->set_led(false);
+}
+
+static void handle_event(AppEvent evt, uint32_t now)
+{
+    if (evt == EVT_NONE) {
+        return;
+    }
+    switch (state) {
+    case APP_STATE_RUNNING:
+        if (evt == EVT_BUTTON)           { enter_state(APP_STATE_PAUSED, now); }
+        else if (evt == EVT_SENSOR_FAIL) { enter_state(APP_STATE_FAULT, now); }
+        break;
+
+    case APP_STATE_PAUSED:
+        if (evt == EVT_BUTTON)           { enter_state(APP_STATE_RUNNING, now); }
+        else if (evt == EVT_SENSOR_FAIL) { enter_state(APP_STATE_FAULT, now); }   /* il guasto si vede anche in pausa */
+        break;
+
+    case APP_STATE_FAULT:
+        /* Il guasto resta finche' l'operatore non lo riconosce con il pulsante,
+           e solo se il sensore e' tornato a funzionare (guard condition, guida par. 24.3) */
+        if (evt == EVT_BUTTON && sensore_ok) { enter_state(APP_STATE_RUNNING, now); }
+        break;
+
+    default:
+        enter_state(APP_STATE_FAULT, now);   /* stato impossibile: si va nel sicuro */
+        break;
+    }
+}
+
+/* ---- 3. Uscite: dipendono SOLO dallo stato ----------------------------- */
+
+static void update_outputs(uint32_t now)
+{
+    uint32_t periodo;
+    switch (state) {
+    case APP_STATE_RUNNING: periodo = ritardo;            break;
+    case APP_STATE_FAULT:   periodo = RITARDO_GUASTO_MS;  break;
+    default:                return;      /* PAUSED: LED spento e fermo */
+    }
+    if ((now - t_led) >= periodo) {
+        t_led = now;
+        led_acceso = !led_acceso;
+        (void)io->set_led(led_acceso);
+    }
+}
+
+/* ---- API pubblica ------------------------------------------------------ */
 
 HalStatus blink_app_init(const BlinkAppIo *app_io)
 {
@@ -44,14 +143,14 @@ HalStatus blink_app_init(const BlinkAppIo *app_io)
     }
     io = app_io;
 
-    led_acceso = false;
+    uint32_t now = io->get_ms();
     ritardo    = RITARDO_GUASTO_MS;
-    t_lettura  = io->get_ms();
-    t_led      = t_lettura;
+    sensore_ok = false;
+    t_lettura  = now;
+    t_pulsante = now;
     adc_filter_init(&filtro);
     debounce_init(&pulsante, CAMPIONI_STABILI, false);
-    t_pulsante = t_lettura;
-    in_pausa   = false;
+    enter_state(APP_STATE_RUNNING, now);
     return HAL_OK;
 }
 
@@ -59,46 +158,18 @@ void blink_app_step(void)
 {
     uint32_t now = io->get_ms();
 
-    /* Attivita' 1: lettura del potenziometro, ogni PERIODO_LETTURA_MS */
-    if ((now - t_lettura) >= PERIODO_LETTURA_MS) {
-        t_lettura = now;
-        uint16_t valore;
-        if (io->read_pot(&valore) == HAL_OK) {
-#ifdef LAB_PROVA_BLOCCO
-            if (valore > 4000u) {
-                for (;;) {
-                }                            /* blocco provocato: solo il watchdog ci tira fuori */
-            }
-#endif
-#ifdef LAB_PROVA_FAULT
-            if (valore > 4000u) {
-                volatile uint32_t zero = 0u;     /* volatile: il compilatore non puo' "vedere" lo zero */
-                ritardo = 1000u / zero;          /* UsageFault -> fault handler -> reset */
-            }
-#endif
-            ritardo = blink_period_from_adc(adc_filter_add(&filtro, valore));
-        } else {
-            ritardo = RITARDO_GUASTO_MS;     /* guasto visibile, non un LED fermo */
-        }
-    }
-
-    /* Attivita' 3 (PASSO 17): pulsante, ogni PERIODO_PULSANTE_MS */
     if ((now - t_pulsante) >= PERIODO_PULSANTE_MS) {
         t_pulsante = now;
-        bool premuto;
-        if (io->read_button(&premuto) == HAL_OK && debounce_update(&pulsante, premuto)) {
-            in_pausa = !in_pausa;            /* una pressione = un solo cambio, anche se rimbalza */
-            if (in_pausa) {
-                led_acceso = false;
-                (void)io->set_led(false);    /* in pausa il LED resta spento */
-            }
-        }
+        handle_event(poll_button(), now);
     }
+    if ((now - t_lettura) >= PERIODO_LETTURA_MS) {
+        t_lettura = now;
+        handle_event(poll_sensor(), now);
+    }
+    update_outputs(now);
+}
 
-    /* Attivita' 2: cambio di stato del LED, ogni `ritardo` ms (non in pausa) */
-    if (!in_pausa && (now - t_led) >= ritardo) {
-        t_led = now;
-        led_acceso = !led_acceso;
-        (void)io->set_led(led_acceso);
-    }
+AppState blink_app_get_state(void)
+{
+    return state;
 }

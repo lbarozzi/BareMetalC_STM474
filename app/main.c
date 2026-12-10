@@ -12,6 +12,7 @@
  *   resta acceso 2 secondi; con il debugger si legge la causa in last_fault.
  *   La stringa fw_id identifica la versione dentro il file .bin.
  * PASSO 17 -- Pulsante B1: pausa / ripresa del lampeggio.
+ * PASSO 18 -- blink_app e' una macchina a stati (RUNNING / PAUSED / FAULT).
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -48,7 +49,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step17 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step18 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */

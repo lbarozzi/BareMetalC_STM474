@@ -9,6 +9,14 @@
  *   nessun driver: usa solo quello che riceve. Chi la chiama decide se
  *   dietro ci sono i driver veri (main.c) o dei finti (test, passo 14).
  * PASSO 17: il pulsante B1 mette in pausa / fa ripartire il lampeggio.
+ * PASSO 18: comportamento descritto da una macchina a stati (guida par. 23-25):
+ *
+ *            BUTTON                      SENSOR_FAIL
+ *   RUNNING <------> PAUSED    RUNNING ------------> FAULT
+ *                              PAUSED  ------------> FAULT
+ *                              FAULT --BUTTON [sensore ok]--> RUNNING
+ *
+ *   LED: RUNNING = periodo dal potenziometro, PAUSED = spento, FAULT = 50 ms.
  */
 #ifndef BLINK_APP_H
 #define BLINK_APP_H
@@ -16,6 +24,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "hal_common.h"
+
+/** Stati dell'applicazione (enum tipizzato: visibile per nome nel debugger, guida par. 34.2) */
+typedef enum {
+    APP_STATE_RUNNING = 0,
+    APP_STATE_PAUSED,
+    APP_STATE_FAULT,
+} AppState;
 
 /** Cio' di cui l'applicazione ha bisogno dal mondo esterno. */
 typedef struct {
@@ -31,5 +46,8 @@ HalStatus blink_app_init(const BlinkAppIo *io);
 
 /** Un giro del super-loop: va chiamata spesso (almeno ogni pochi ms). Non blocca mai. */
 void blink_app_step(void);
+
+/** Stato corrente (per i test, e per il display dal passo 22). */
+AppState blink_app_get_state(void);
 
 #endif /* BLINK_APP_H */

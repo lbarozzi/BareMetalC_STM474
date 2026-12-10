@@ -151,6 +151,63 @@ static void test_bouncing_press_counts_once(void)
     CHECK_EQ(0, toggles_in(3000));                            /* UNA pausa, non pausa+ripresa+... */
 }
 
+/* ---- PASSO 18: macchina a stati ---- */
+
+static void test_starts_running(void)
+{
+    setup(0, 2000, HAL_OK);
+    CHECK_EQ(APP_STATE_RUNNING, blink_app_get_state());
+}
+
+static void test_button_toggles_running_and_paused(void)
+{
+    setup(0, 2000, HAL_OK);
+    run_for(100);
+    press_button();
+    CHECK_EQ(APP_STATE_PAUSED, blink_app_get_state());
+    press_button();
+    CHECK_EQ(APP_STATE_RUNNING, blink_app_get_state());
+}
+
+static void test_sensor_failure_goes_to_fault_even_when_paused(void)
+{
+    setup(0, 2000, HAL_OK);
+    run_for(100);
+    press_button();
+    fake_pot_status = HAL_ERR_TIMEOUT;
+    run_for(100);
+    CHECK_EQ(APP_STATE_FAULT, blink_app_get_state());
+}
+
+static void test_fault_is_latched_until_button(void)
+{
+    setup(0, 2000, HAL_ERR_TIMEOUT);
+    run_for(100);
+    CHECK_EQ(APP_STATE_FAULT, blink_app_get_state());
+    fake_pot_status = HAL_OK;                 /* il sensore torna a funzionare... */
+    run_for(1000);
+    CHECK_EQ(APP_STATE_FAULT, blink_app_get_state());   /* ...ma il guasto resta segnalato */
+    press_button();
+    CHECK_EQ(APP_STATE_RUNNING, blink_app_get_state());
+}
+
+static void test_button_ignored_while_sensor_still_failing(void)
+{
+    setup(0, 2000, HAL_ERR_TIMEOUT);
+    run_for(100);
+    /* Si controlla a OGNI millisecondo: un'uscita sbagliata verso RUNNING durerebbe
+       meno di 20 ms (la lettura successiva riporterebbe in FAULT) e sfuggirebbe
+       a un solo controllo finale. */
+    bool sempre_fault = true;
+    fake_button = true;                       /* guard condition falsa */
+    for (int i = 0; i < 200; i++) {
+        run_for(1);
+        sempre_fault = sempre_fault && (blink_app_get_state() == APP_STATE_FAULT);
+    }
+    fake_button = false;
+    CHECK(sempre_fault);
+}
+
 int main(void)
 {
     RUN_TEST(test_init_rejects_missing_functions);
@@ -160,5 +217,10 @@ int main(void)
     RUN_TEST(test_works_across_counter_wraparound);
     RUN_TEST(test_button_pauses_and_resumes);
     RUN_TEST(test_bouncing_press_counts_once);
+    RUN_TEST(test_starts_running);
+    RUN_TEST(test_button_toggles_running_and_paused);
+    RUN_TEST(test_sensor_failure_goes_to_fault_even_when_paused);
+    RUN_TEST(test_fault_is_latched_until_button);
+    RUN_TEST(test_button_ignored_while_sensor_still_failing);
     return TEST_SUMMARY();
 }
