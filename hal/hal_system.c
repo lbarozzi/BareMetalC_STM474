@@ -4,12 +4,30 @@
  *
  * PASSO 05: registri e bit con i nomi CMSIS [NO-02].
  * PASSO 08: se il clock non parte, l'errore viene restituito.
+ * PASSO 15: lettura della causa di reset da RCC->CSR.
  */
 #include "hal_system.h"
 #include "stm32g4xx.h"
 
 /* Limite alle attese: un clock che non parte non deve bloccare per sempre [NO-08] */
 #define MAX_WAIT_LOOPS  100000u
+
+static HalResetCause reset_cause = HAL_RESET_OTHER;
+
+/* Legge (e azzera) i flag di reset di RCC->CSR. L'ordine dei test conta:
+   un reset da watchdog o software attiva ANCHE PINRSTF, il power-on attiva anche BORRSTF. */
+static void capture_reset_cause(void)
+{
+    uint32_t csr = RCC->CSR;
+
+    if (csr & RCC_CSR_IWDGRSTF)      reset_cause = HAL_RESET_WATCHDOG;
+    else if (csr & RCC_CSR_SFTRSTF)  reset_cause = HAL_RESET_SOFTWARE;
+    else if (csr & RCC_CSR_BORRSTF)  reset_cause = HAL_RESET_POWER_ON;
+    else if (csr & RCC_CSR_PINRSTF)  reset_cause = HAL_RESET_PIN;
+    else                             reset_cause = HAL_RESET_OTHER;
+
+    RCC->CSR |= RCC_CSR_RMVF;        /* azzera i flag: il prossimo reset partira' pulito */
+}
 
 /* Attende che (reg & mask) == expected, al massimo MAX_WAIT_LOOPS giri.
    Qui il tick non c'e' ancora: si contano i giri invece dei millisecondi. */
@@ -25,6 +43,8 @@ static HalStatus wait_bits(volatile uint32_t *reg, uint32_t mask, uint32_t expec
 
 HalStatus hal_system_init(void)
 {
+    capture_reset_cause();
+
     /* 1. Oscillatore interno HSI16 acceso e stabile */
     RCC->CR |= RCC_CR_HSION;
     if (wait_bits(&RCC->CR, RCC_CR_HSIRDY, RCC_CR_HSIRDY) != HAL_OK) {
@@ -46,4 +66,9 @@ HalStatus hal_system_init(void)
 uint32_t hal_system_clock_hz(void)
 {
     return HAL_SYSTEM_CLOCK_HZ;
+}
+
+HalResetCause hal_system_get_reset_cause(void)
+{
+    return reset_cause;
 }

@@ -4,7 +4,10 @@ cmake_minimum_required(VERSION 3.20)
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
 # PASSO 14: senza toolchain file (preset "host") si compila per il PC
 # e si costruiscono i test invece del firmware (guida par. 16.2).
-project(nucleo474_blink VERSION 0.14.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.15.0 LANGUAGES C ASM)
+
+# PASSO 15: esercizio del watchdog.  cmake --preset firmware -DLAB_PROVA_BLOCCO=ON
+option(LAB_PROVA_BLOCCO "Blocca il programma quando il potenziometro e' a fondo corsa" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -39,6 +42,9 @@ target_include_directories(app
     PUBLIC  ${CMAKE_SOURCE_DIR}/app
             ${CMAKE_SOURCE_DIR}/hal)   # serve solo hal_common.h (HalStatus)
 target_link_libraries(app PRIVATE services)
+if(LAB_PROVA_BLOCCO)
+    target_compile_definitions(app PRIVATE LAB_PROVA_BLOCCO)
+endif()
 
 if(CMAKE_CROSSCOMPILING)
 # ===========================================================================
@@ -57,7 +63,8 @@ add_library(hal STATIC
     hal/hal_adc.c
     hal/hal_gpio.c
     hal/hal_timer.c
-    hal/hal_system.c)
+    hal/hal_system.c
+    hal/hal_watchdog.c)
 target_include_directories(hal PUBLIC ${CMAKE_SOURCE_DIR}/hal)
 target_link_libraries(hal PRIVATE cmsis)
 

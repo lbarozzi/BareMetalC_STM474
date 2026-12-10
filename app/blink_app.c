@@ -5,6 +5,8 @@
  * PASSO 12: contiene il codice che dal passo 01 al passo 11 stava in main.c.
  * PASSO 13: i tre puntatori separati diventano un unico puntatore a BlinkAppIo.
  *   Nessun #include di driver o HAL (tranne hal_common.h per HalStatus).
+ * PASSO 15: con l'opzione CMake LAB_PROVA_BLOCCO=ON, girando il potenziometro
+ *   a fondo corsa il programma si blocca apposta (per vedere il watchdog).
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -48,6 +50,12 @@ void blink_app_step(void)
         t_lettura = now;
         uint16_t valore;
         if (io->read_pot(&valore) == HAL_OK) {
+#ifdef LAB_PROVA_BLOCCO
+            if (valore > 4000u) {
+                for (;;) {
+                }                            /* blocco provocato: solo il watchdog ci tira fuori */
+            }
+#endif
             ritardo = blink_period_from_adc(adc_filter_add(&filtro, valore));
         } else {
             ritardo = RITARDO_GUASTO_MS;     /* guasto visibile, non un LED fermo */
