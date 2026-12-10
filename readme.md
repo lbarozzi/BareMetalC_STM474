@@ -14,3 +14,9 @@ cmake --preset host && cmake --build --preset host && ctest --preset host
 ```
 
 Guida del laboratorio: `docs/LAB4_GUIDA.md` (sull'ultimo commit del branch `lab4-passi`).
+
+
+cmake --preset firmware
+cmake --build --preset firmware --target flash
+
+st-flash --connect-under-reset --reset write build/firmware/firmware.bin 0x08000000

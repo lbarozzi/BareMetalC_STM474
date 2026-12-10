@@ -118,7 +118,7 @@ add_custom_command(TARGET firmware.elf POST_BUILD
 
 # cmake --build build/firmware --target flash          (st-flash, stlink-tools)
 add_custom_target(flash
-    COMMAND st-flash --reset write firmware.bin 0x08000000
+    COMMAND st-flash --connect-under-reset --reset write firmware.bin 0x08000000
     DEPENDS firmware.elf
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     USES_TERMINAL)

@@ -1,0 +1,143 @@
+# Requisiti per compilare e testare il progetto Nucleo-G474RE
+
+## Componenti comuni
+
+- CMake 3.21 o superiore
+- Git
+- Scheda STM32 Nucleo-G474RE
+- Cavo USB dati con collegamento ST-Link
+- Driver/servizio ST-Link disponibile sul sistema operativo
+
+L'eseguibile firmware richiede inoltre:
+
+- Toolchain GNU Arm Embedded:
+  `arm-none-eabi-gcc`
+  `arm-none-eabi-objcopy`
+  `arm-none-eabi-size`
+- Uno degli strumenti per il caricamento:
+  - `st-flash` (target CMake `flash`)
+  - OpenOCD (target CMake `flash-openocd`)
+
+I test su PC richiedono un compilatore C nativo GCC compatibile con AddressSanitizer
+e UndefinedBehaviorSanitizer. MSVC non e' compatibile con le opzioni sanitizer definite
+dal progetto.
+
+## Linux (Ubuntu/Debian)
+
+Installazione dei pacchetti:
+
+```bash
+sudo apt update
+sudo apt install git cmake build-essential gcc-arm-none-eabi stlink-tools openocd
+```
+
+Verificare gli strumenti:
+
+```bash
+cmake --version
+gcc --version
+arm-none-eabi-gcc --version
+arm-none-eabi-objcopy --version
+arm-none-eabi-size --version
+st-flash --version
+openocd --version
+```
+
+Compilazione e test:
+
+```bash
+cmake --preset firmware
+cmake --build --preset firmware
+
+cmake --preset host
+cmake --build --preset host
+ctest --preset host
+```
+
+Caricamento del firmware con ST-Link:
+
+```bash
+cmake --build --preset firmware --target flash
+```
+
+Alternativa con OpenOCD:
+
+```bash
+cmake --build --preset firmware --target flash-openocd
+```
+
+## Windows
+
+La configurazione consigliata e' MSYS2 UCRT64, perche' fornisce CMake, GCC nativo,
+toolchain Arm e OpenOCD in un ambiente con strumenti Unix coerenti.
+
+1. Installare MSYS2 da https://www.msys2.org/
+2. Aprire il terminale "MSYS2 UCRT64"
+3. Aggiornare MSYS2 ed installare i pacchetti:
+
+```bash
+pacman -Syu
+pacman -S --needed git mingw-w64-ucrt-x86_64-cmake
+pacman -S --needed mingw-w64-ucrt-x86_64-gcc
+pacman -S --needed mingw-w64-ucrt-x86_64-ninja
+pacman -S --needed mingw-w64-ucrt-x86_64-arm-none-eabi-gcc
+pacman -S --needed mingw-w64-ucrt-x86_64-openocd
+```
+
+Se i pacchetti cross compilazione o OpenOCD non sono disponibili nel proprio mirror,
+installarli attraverso la distribuzione MSYS2 aggiornata oppure usare la toolchain
+Arm ufficiale GNU Arm Embedded e OpenOCD/ST-Link Tools, aggiungendo le rispettive
+directory a `PATH`.
+
+Per il caricamento con `st-flash`, installare una distribuzione Windows di
+ST-Link Tools oppure OpenOCD/ST-Link Tools e verificare che `st-flash.exe` sia in
+`PATH`. In MSYS2, la porta USB ST-Link deve essere riconosciuta e accessibile; i
+driver ufficiali ST-Link possono essere necessari su Windows.
+
+Verificare gli strumenti:
+
+```bash
+cmake --version
+gcc --version
+arm-none-eabi-gcc --version
+arm-none-eabi-objcopy --version
+arm-none-eabi-size --version
+openocd --version
+st-flash --version
+```
+
+Compilazione e test dal terminale MSYS2 UCRT64:
+
+```bash
+cmake --preset firmware
+cmake --build --preset firmware
+
+cmake --preset host
+cmake --build --preset host
+ctest --preset host
+```
+
+Caricamento:
+
+```bash
+cmake --build --preset firmware --target flash
+```
+
+oppure:
+
+```bash
+cmake --build --preset firmware --target flash-openocd
+```
+
+## Alternative Windows
+
+In alternativa a MSYS2, sono validi:
+
+- WSL2 con lo stesso insieme di pacchetti indicato per Linux. WSL2 richiede anche
+  l'accesso USB alla Nucleo tramite USB/IP/USB passthrough.
+- CMake Tools in Visual Studio Code con un ambiente MSYS2 UCRT64 configurato
+  come shell e toolchain disponibile in `PATH`.
+
+Visual Studio/MSVC puo' essere usato solo se il progetto viene modificato per
+rimuovere le opzioni GCC `-fsanitize=address,undefined` e quelle Arm; non e' la
+configurazione supportata dai preset attuali.

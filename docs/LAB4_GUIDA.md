@@ -50,7 +50,7 @@ git checkout lab4-step05
 
 > **Suggerimento:** passando da un tag all'altro questo file sparisce (è stato aggiunto alla fine).
 > Tenetelo aperto in una copia separata:
-> `git worktree add --detach ../lab4-guida lab4-passi`, poi aprite `../lab4-guida/docs/LAB4_GUIDA.md`.
+> `git worktree add ../lab4-guida lab4-passi`, poi aprite `../lab4-guida/docs/LAB4_GUIDA.md`.
 
 ### Il lab e il programma del corso
 
