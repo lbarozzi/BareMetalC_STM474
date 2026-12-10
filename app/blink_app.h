@@ -3,14 +3,29 @@
  * dal potenziometro.
  * Livello: Application (guida par. 6).
  *
- * PASSO 12: la logica esce da main.c. main.c resta il "quadro elettrico":
- * accende le cose nell'ordine giusto e fa girare il loop.
+ * PASSO 12: la logica esce da main.c.
+ * PASSO 13: i puntatori a funzione sono raccolti in una struct (vtable,
+ *   guida par. 13.1) passata dall'esterno. blink_app.c non include piu'
+ *   nessun driver: usa solo quello che riceve. Chi la chiama decide se
+ *   dietro ci sono i driver veri (main.c) o dei finti (test, passo 14).
  */
 #ifndef BLINK_APP_H
 #define BLINK_APP_H
 
-/** Inizializza driver e stato dell'applicazione. */
-void blink_app_init(void);
+#include <stdbool.h>
+#include <stdint.h>
+#include "hal_common.h"
+
+/** Cio' di cui l'applicazione ha bisogno dal mondo esterno. */
+typedef struct {
+    HalStatus (*read_pot)(uint16_t *out_value);   /**< posizione del potenziometro 0..4095 */
+    HalStatus (*set_led)(bool on);                /**< accende/spegne il LED */
+    uint32_t  (*get_ms)(void);                    /**< millisecondi dal boot */
+} BlinkAppIo;
+
+/** Inizializza lo stato. `io` deve restare valida per tutta la vita del programma.
+    HAL_ERR_PARAM se manca un puntatore. */
+HalStatus blink_app_init(const BlinkAppIo *io);
 
 /** Un giro del super-loop: va chiamata spesso (almeno ogni pochi ms). Non blocca mai. */
 void blink_app_step(void);

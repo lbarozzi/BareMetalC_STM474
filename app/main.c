@@ -4,6 +4,8 @@
  * PASSO 12 -- main.c contiene solo l'ordine di avvio e il super-loop.
  *   La logica e' in blink_app.c (Application), che usa driver e servizi.
  *   Storia dei passi precedenti: git log --oneline lab4-step0..HEAD
+ * PASSO 13 -- main.c "cabla" l'applicazione: inizializza i driver e passa
+ *   a blink_app le funzioni da usare, raccolte nella struct BlinkAppIo.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -22,16 +24,28 @@
 
 #include "hal_system.h"
 #include "hal_timer.h"
+#include "led_driver.h"
+#include "pot_driver.h"
 #include "blink_app.h"
+
+/* PASSO 13: la "vtable" dell'applicazione, compilata con i driver veri.
+   const: sta in flash, non puo' essere modificata per errore. */
+static const BlinkAppIo app_io = {
+    .read_pot = pot_read_raw,
+    .set_led  = led_set,
+    .get_ms   = hal_timer_get_ms,
+};
 
 int main(void)
 {
-    /* Ordine di avvio: clock -> base dei tempi -> applicazione (che inizializza i suoi driver).
+    /* Ordine di avvio: clock -> base dei tempi -> driver -> applicazione.
        Gli esiti si ignorano in modo esplicito con (void): il caso di errore e'
        gia' gestito dall'applicazione (lampeggio di guasto). */
     (void)hal_system_init();
     (void)hal_timer_init();
-    blink_app_init();
+    (void)led_init();
+    (void)pot_init();
+    (void)blink_app_init(&app_io);
 
     while (1) {
         blink_app_step();

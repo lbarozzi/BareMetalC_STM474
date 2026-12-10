@@ -70,10 +70,19 @@ target_link_libraries(platform PRIVATE cmsis)
 # ---------------------------------------------------------------------------
 # Firmware
 # ---------------------------------------------------------------------------
-add_executable(firmware.elf
-    app/main.c
+# ---------------------------------------------------------------------------
+# PASSO 13: Application. Vede solo services e i tipi comuni (hal_common.h):
+# le funzioni dei driver le riceve da main.c attraverso BlinkAppIo.
+# ---------------------------------------------------------------------------
+add_library(app STATIC
     app/blink_app.c)
-target_link_libraries(firmware.elf PRIVATE platform drivers services)
+target_include_directories(app
+    PUBLIC  ${CMAKE_SOURCE_DIR}/app
+            ${CMAKE_SOURCE_DIR}/hal)   # serve solo hal_common.h (HalStatus)
+target_link_libraries(app PRIVATE services)
+
+add_executable(firmware.elf app/main.c)
+target_link_libraries(firmware.elf PRIVATE platform app drivers services)
 
 target_link_options(firmware.elf PRIVATE
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array chiamata dallo startup
