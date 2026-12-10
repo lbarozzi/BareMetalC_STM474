@@ -16,6 +16,7 @@
  * PASSO 19 -- Bus I2C e ricerca del display: al boot 2 lampi lenti = display
  *   trovato, 10 lampi rapidi = display assente (il firmware funziona lo stesso).
  * PASSO 20 -- Driver SH1106: il display si accende con tutti i pixel bianchi.
+ * PASSO 21 -- Framebuffer e font (services/gfx): sul display compare "HELLO".
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -43,6 +44,7 @@
 #include "button_driver.h"
 #include "sh1106_driver.h"
 #include "blink_app.h"
+#include "gfx.h"
 
 /* PASSO 13: la "vtable" dell'applicazione, compilata con i driver veri.
    const: sta in flash, non puo' essere modificata per errore. */
@@ -56,7 +58,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step20 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step21 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -110,15 +112,15 @@ static void segnala_display(bool trovato)
     hal_timer_delay_ms(500);
 }
 
-/* PASSO 20: prova del driver, tutte le 8 pagine a 0xFF = tutti i pixel accesi */
-static void display_tutto_acceso(void)
+/* PASSO 21: si disegna nel framebuffer, poi si inviano le 8 pagine al display.
+   (Al passo 20 qui c'era display_tutto_acceso(): stessa scrittura, dati diversi.) */
+static void display_hello(void)
 {
-    uint8_t pagina[SH1106_WIDTH];
-    for (uint32_t i = 0; i < SH1106_WIDTH; i++) {
-        pagina[i] = 0xFFu;
-    }
-    for (uint8_t p = 0; p < SH1106_PAGES; p++) {
-        (void)sh1106_write_page(p, pagina);
+    gfx_clear();
+    gfx_text(34, 16, "HELLO");
+    gfx_text(10, 40, "NUCLEO-G474RE");
+    for (uint8_t p = 0; p < GFX_PAGES; p++) {
+        (void)sh1106_write_page(p, gfx_get_page(p));
     }
 }
 
@@ -143,7 +145,7 @@ int main(void)
     bool display_ok = (sh1106_init() == HAL_OK);   /* PASSO 20: probe + sequenza di accensione */
     segnala_display(display_ok);
     if (display_ok) {
-        display_tutto_acceso();
+        display_hello();
     }
 
     (void)blink_app_init(&app_io);
