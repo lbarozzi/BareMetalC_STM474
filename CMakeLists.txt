@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
 # PASSO 14: senza toolchain file (preset "host") si compila per il PC
 # e si costruiscono i test invece del firmware (guida par. 16.2).
-project(nucleo474_blink VERSION 0.19.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.20.0 LANGUAGES C ASM)
 
 # PASSO 15: esercizio del watchdog.  cmake --preset firmware -DLAB_PROVA_BLOCCO=ON
 option(LAB_PROVA_BLOCCO "Blocca il programma quando il potenziometro e' a fondo corsa" OFF)
@@ -80,7 +80,8 @@ target_link_libraries(hal PRIVATE cmsis)
 add_library(drivers STATIC
     drivers/led_driver.c
     drivers/pot_driver.c
-    drivers/button_driver.c)
+    drivers/button_driver.c
+    drivers/sh1106_driver.c)
 target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
 target_link_libraries(drivers PUBLIC hal)
 

@@ -15,6 +15,7 @@
  * PASSO 18 -- blink_app e' una macchina a stati (RUNNING / PAUSED / FAULT).
  * PASSO 19 -- Bus I2C e ricerca del display: al boot 2 lampi lenti = display
  *   trovato, 10 lampi rapidi = display assente (il firmware funziona lo stesso).
+ * PASSO 20 -- Driver SH1106: il display si accende con tutti i pixel bianchi.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -40,6 +41,7 @@
 #include "led_driver.h"
 #include "pot_driver.h"
 #include "button_driver.h"
+#include "sh1106_driver.h"
 #include "blink_app.h"
 
 /* PASSO 13: la "vtable" dell'applicazione, compilata con i driver veri.
@@ -54,7 +56,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step19 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step20 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -108,6 +110,18 @@ static void segnala_display(bool trovato)
     hal_timer_delay_ms(500);
 }
 
+/* PASSO 20: prova del driver, tutte le 8 pagine a 0xFF = tutti i pixel accesi */
+static void display_tutto_acceso(void)
+{
+    uint8_t pagina[SH1106_WIDTH];
+    for (uint32_t i = 0; i < SH1106_WIDTH; i++) {
+        pagina[i] = 0xFFu;
+    }
+    for (uint8_t p = 0; p < SH1106_PAGES; p++) {
+        (void)sh1106_write_page(p, pagina);
+    }
+}
+
 int main(void)
 {
     /* Ordine di avvio: clock -> base dei tempi -> driver -> applicazione.
@@ -126,7 +140,11 @@ int main(void)
     }
 
     (void)hal_i2c_init(&oled_i2c);
-    segnala_display(hal_i2c_probe(BOARD_OLED_I2C_BUS, BOARD_OLED_I2C_ADDR));
+    bool display_ok = (sh1106_init() == HAL_OK);   /* PASSO 20: probe + sequenza di accensione */
+    segnala_display(display_ok);
+    if (display_ok) {
+        display_tutto_acceso();
+    }
 
     (void)blink_app_init(&app_io);
 
