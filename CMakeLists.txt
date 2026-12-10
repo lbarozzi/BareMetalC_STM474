@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
 # PASSO 14: senza toolchain file (preset "host") si compila per il PC
 # e si costruiscono i test invece del firmware (guida par. 16.2).
-project(nucleo474_blink VERSION 0.21.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.22.0 LANGUAGES C ASM)
 
 # PASSO 15: esercizio del watchdog.  cmake --preset firmware -DLAB_PROVA_BLOCCO=ON
 option(LAB_PROVA_BLOCCO "Blocca il programma quando il potenziometro e' a fondo corsa" OFF)
@@ -42,7 +42,8 @@ target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
 # PASSO 13: Application. Vede solo services e i tipi comuni (hal_common.h):
 # le funzioni dei driver le riceve da main.c attraverso BlinkAppIo.
 add_library(app STATIC
-    app/blink_app.c)
+    app/blink_app.c
+    app/ui.c)
 target_include_directories(app
     PUBLIC  ${CMAKE_SOURCE_DIR}/app
             ${CMAKE_SOURCE_DIR}/hal)   # serve solo hal_common.h (HalStatus)
@@ -139,7 +140,7 @@ enable_testing()
 
 set(SANITIZERS -fsanitize=address,undefined -fno-omit-frame-pointer)
 
-foreach(t test_blink_rate test_debounce test_blink_app test_gfx)
+foreach(t test_blink_rate test_debounce test_blink_app test_gfx test_ui)
     add_executable(${t} test/${t}.c)
     target_link_libraries(${t} PRIVATE app services)
     target_compile_options(${t} PRIVATE ${SANITIZERS})

@@ -17,6 +17,7 @@
  *                              FAULT --BUTTON [sensore ok]--> RUNNING
  *
  *   LED: RUNNING = periodo dal potenziometro, PAUSED = spento, FAULT = 50 ms.
+ * PASSO 22: funzioni di lettura per la UI (sola lettura: la UI non comanda nulla).
  */
 #ifndef BLINK_APP_H
 #define BLINK_APP_H
@@ -47,7 +48,16 @@ HalStatus blink_app_init(const BlinkAppIo *io);
 /** Un giro del super-loop: va chiamata spesso (almeno ogni pochi ms). Non blocca mai. */
 void blink_app_step(void);
 
-/** Stato corrente (per i test, e per il display dal passo 22). */
+/** Stato corrente (per i test e per il display). */
 AppState blink_app_get_state(void);
+
+/** Nome dello stato da mostrare: "RUN", "PAUSA", "GUASTO". */
+const char *blink_app_state_name(AppState s);
+
+/** Ultimo valore filtrato del potenziometro (0..4095). */
+uint16_t blink_app_get_pot_value(void);
+
+/** Periodo di lampeggio attuale in ms. */
+uint32_t blink_app_get_period_ms(void);
 
 #endif /* BLINK_APP_H */

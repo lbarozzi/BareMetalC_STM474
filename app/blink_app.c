@@ -11,6 +11,7 @@
  *     1. ingressi  -> producono EVENTI
  *     2. logica    -> la macchina a stati decide lo STATO
  *     3. uscite    -> dipendono solo dallo stato
+ * PASSO 22: funzioni di lettura (getter) per la UI.
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -37,6 +38,7 @@ static AppState  state;
 static bool      sensore_ok;             /* esito dell'ultima lettura: serve alla guard condition */
 static bool      led_acceso;
 static uint32_t  ritardo;
+static uint16_t  valore_filtrato;        /* PASSO 22: per la UI */
 static uint32_t  t_lettura;
 static uint32_t  t_pulsante;
 static uint32_t  t_led;
@@ -74,7 +76,8 @@ static AppEvent poll_sensor(void)
     }
 #endif
     sensore_ok = true;
-    ritardo = blink_period_from_adc(adc_filter_add(&filtro, valore));
+    valore_filtrato = adc_filter_add(&filtro, valore);
+    ritardo = blink_period_from_adc(valore_filtrato);
     return EVT_SENSOR_OK;
 }
 
@@ -145,6 +148,7 @@ HalStatus blink_app_init(const BlinkAppIo *app_io)
 
     uint32_t now = io->get_ms();
     ritardo    = RITARDO_GUASTO_MS;
+    valore_filtrato = 0u;
     sensore_ok = false;
     t_lettura  = now;
     t_pulsante = now;
@@ -172,4 +176,24 @@ void blink_app_step(void)
 AppState blink_app_get_state(void)
 {
     return state;
+}
+
+const char *blink_app_state_name(AppState s)
+{
+    switch (s) {
+    case APP_STATE_RUNNING: return "RUN";
+    case APP_STATE_PAUSED:  return "PAUSA";
+    case APP_STATE_FAULT:   return "GUASTO";
+    default:                return "?";
+    }
+}
+
+uint16_t blink_app_get_pot_value(void)
+{
+    return valore_filtrato;
+}
+
+uint32_t blink_app_get_period_ms(void)
+{
+    return (state == APP_STATE_FAULT) ? RITARDO_GUASTO_MS : ritardo;
 }

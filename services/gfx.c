@@ -46,6 +46,40 @@ int gfx_text(int x, int y, const char *text)
     return x;
 }
 
+void gfx_fill_rect(int x, int y, int w, int h, bool on)
+{
+    for (int yy = y; yy < y + h; yy++) {
+        for (int xx = x; xx < x + w; xx++) {
+            gfx_set_pixel(xx, yy, on);
+        }
+    }
+}
+
+void gfx_rect(int x, int y, int w, int h)
+{
+    if (w <= 0 || h <= 0) {
+        return;
+    }
+    gfx_fill_rect(x, y, w, 1, true);
+    gfx_fill_rect(x, y + h - 1, w, 1, true);
+    gfx_fill_rect(x, y, 1, h, true);
+    gfx_fill_rect(x + w - 1, y, 1, h, true);
+}
+
+void gfx_bar(int x, int y, int w, int h, uint32_t value, uint32_t max)
+{
+    gfx_rect(x, y, w, h);
+    if (max == 0u || w <= 4 || h <= 4) {
+        return;
+    }
+    if (value > max) {
+        value = max;
+    }
+    int inner  = w - 4;                  /* 1 px di bordo + 1 px di spazio per lato */
+    int filled = (int)(((uint32_t)inner * value + max / 2u) / max);   /* arrotondato */
+    gfx_fill_rect(x + 2, y + 2, filled, h - 4, true);
+}
+
 const uint8_t *gfx_get_page(uint8_t page)
 {
     return (page < GFX_PAGES) ? framebuffer[page] : 0;

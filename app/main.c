@@ -17,6 +17,7 @@
  *   trovato, 10 lampi rapidi = display assente (il firmware funziona lo stesso).
  * PASSO 20 -- Driver SH1106: il display si accende con tutti i pixel bianchi.
  * PASSO 21 -- Framebuffer e font (services/gfx): sul display compare "HELLO".
+ * PASSO 22 -- La UI (app/ui.c) mostra stato, periodo e potenziometro.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -44,7 +45,7 @@
 #include "button_driver.h"
 #include "sh1106_driver.h"
 #include "blink_app.h"
-#include "gfx.h"
+#include "ui.h"
 
 /* PASSO 13: la "vtable" dell'applicazione, compilata con i driver veri.
    const: sta in flash, non puo' essere modificata per errore. */
@@ -58,7 +59,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step21 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step22 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -112,17 +113,11 @@ static void segnala_display(bool trovato)
     hal_timer_delay_ms(500);
 }
 
-/* PASSO 21: si disegna nel framebuffer, poi si inviano le 8 pagine al display.
-   (Al passo 20 qui c'era display_tutto_acceso(): stessa scrittura, dati diversi.) */
-static void display_hello(void)
-{
-    gfx_clear();
-    gfx_text(34, 16, "HELLO");
-    gfx_text(10, 40, "NUCLEO-G474RE");
-    for (uint8_t p = 0; p < GFX_PAGES; p++) {
-        (void)sh1106_write_page(p, gfx_get_page(p));
-    }
-}
+/* PASSO 22: la vtable della UI, con il driver vero del display */
+static const UiIo ui_io = {
+    .write_page = sh1106_write_page,
+    .get_ms     = hal_timer_get_ms,
+};
 
 int main(void)
 {
@@ -144,16 +139,15 @@ int main(void)
     (void)hal_i2c_init(&oled_i2c);
     bool display_ok = (sh1106_init() == HAL_OK);   /* PASSO 20: probe + sequenza di accensione */
     segnala_display(display_ok);
-    if (display_ok) {
-        display_hello();
-    }
 
     (void)blink_app_init(&app_io);
+    (void)ui_init(&ui_io, display_ok);       /* PASSO 22 */
 
     (void)hal_watchdog_start(WATCHDOG_TIMEOUT_MS);   /* PER ULTIMO (guida par. 29.3) */
 
     while (1) {
         blink_app_step();
+        ui_step();                           /* PASSO 22 */
         hal_watchdog_feed();                 /* "sono vivo": se non arriva entro 500 ms -> reset */
         hal_timer_delay_ms(1);               /* niente da fare: la CPU dorme fino al prossimo tick */
     }

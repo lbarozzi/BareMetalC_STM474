@@ -6,6 +6,7 @@
  * prende le pagine con gfx_get_page() e le manda al driver SH1106.
  * Il framebuffer ha la stessa organizzazione della RAM del display:
  * [pagina][colonna], ogni byte = 8 pixel in verticale (bit 0 = in alto).
+ * PASSO 22: rettangoli e barra proporzionale.
  */
 #ifndef GFX_H
 #define GFX_H
@@ -28,6 +29,13 @@ bool gfx_get_pixel(int x, int y);
 
 /** Scrive testo con font 5x7; (x, y) = angolo in alto a sinistra. Ritorna la x finale. */
 int gfx_text(int x, int y, const char *text);
+
+/** Rettangolo pieno (on = acceso/spento) o solo bordo. Le parti fuori schermo vengono tagliate. */
+void gfx_fill_rect(int x, int y, int w, int h, bool on);
+void gfx_rect(int x, int y, int w, int h);
+
+/** Barra orizzontale: bordo + riempimento proporzionale a value/max. */
+void gfx_bar(int x, int y, int w, int h, uint32_t value, uint32_t max);
 
 /** I 128 byte della pagina `page` (0..7), pronti per sh1106_write_page(). */
 const uint8_t *gfx_get_page(uint8_t page);

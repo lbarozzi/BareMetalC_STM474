@@ -52,6 +52,22 @@ static void test_lowercase_renders_as_uppercase(void)
     CHECK(font5x7_glyph('~') == font5x7_glyph('?'));
 }
 
+static void test_bar_fill_is_proportional(void)
+{
+    gfx_clear();
+    gfx_bar(0, 0, 104, 10, 50u, 100u);    /* interno 100 px: meta' = 50 px */
+    CHECK(gfx_get_pixel(2 + 49, 5));      /* ultimo pixel pieno */
+    CHECK(!gfx_get_pixel(2 + 50, 5));     /* primo vuoto */
+    CHECK(gfx_get_pixel(103, 5));         /* bordo destro */
+}
+
+static void test_rect_partly_off_screen_is_clipped(void)
+{
+    gfx_clear();
+    gfx_fill_rect(120, 60, 50, 50, true);
+    CHECK(gfx_get_pixel(127, 63));
+}
+
 int main(void)
 {
     RUN_TEST(test_pixel_set_and_clear);
@@ -59,5 +75,7 @@ int main(void)
     RUN_TEST(test_out_of_screen_is_clipped);
     RUN_TEST(test_text_draws_glyph_columns);
     RUN_TEST(test_lowercase_renders_as_uppercase);
+    RUN_TEST(test_bar_fill_is_proportional);
+    RUN_TEST(test_rect_partly_off_screen_is_clipped);
     return TEST_SUMMARY();
 }
