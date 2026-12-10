@@ -20,7 +20,12 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-add_executable(firmware.elf main.c)
+add_executable(firmware.elf
+    main.c
+    hal/hal_adc.c)
+
+# La cartella hal/ contiene le interfacce (hal_*.h) usate da main.c
+target_include_directories(firmware.elf PRIVATE ${CMAKE_SOURCE_DIR}/hal)
 
 target_compile_options(firmware.elf PRIVATE
     ${MCU_FLAGS} -ffreestanding -fno-common -Wall)
