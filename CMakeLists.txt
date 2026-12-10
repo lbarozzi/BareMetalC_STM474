@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.20)
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
 # PASSO 14: senza toolchain file (preset "host") si compila per il PC
 # e si costruiscono i test invece del firmware (guida par. 16.2).
-project(nucleo474_blink VERSION 0.16.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.17.0 LANGUAGES C ASM)
 
 # PASSO 15: esercizio del watchdog.  cmake --preset firmware -DLAB_PROVA_BLOCCO=ON
 option(LAB_PROVA_BLOCCO "Blocca il programma quando il potenziometro e' a fondo corsa" OFF)
@@ -33,7 +33,8 @@ add_link_options(${MCU_FLAGS})
 # PASSO 10: Services, logica pura. Nessun legame con hal o cmsis: se un file di
 # services/ include stm32g4xx.h o hal_*.h, la compilazione fallisce.
 add_library(services STATIC
-    services/blink_rate.c)
+    services/blink_rate.c
+    services/debounce.c)
 target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
 
 # PASSO 13: Application. Vede solo services e i tipi comuni (hal_common.h):
@@ -77,7 +78,8 @@ target_link_libraries(hal PRIVATE cmsis)
 # PASSO 11: Drivers, usano la HAL (PUBLIC: i loro header includono hal_common.h)
 add_library(drivers STATIC
     drivers/led_driver.c
-    drivers/pot_driver.c)
+    drivers/pot_driver.c
+    drivers/button_driver.c)
 target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
 target_link_libraries(drivers PUBLIC hal)
 
@@ -133,7 +135,7 @@ enable_testing()
 
 set(SANITIZERS -fsanitize=address,undefined -fno-omit-frame-pointer)
 
-foreach(t test_blink_rate test_blink_app)
+foreach(t test_blink_rate test_debounce test_blink_app)
     add_executable(${t} test/${t}.c)
     target_link_libraries(${t} PRIVATE app services)
     target_compile_options(${t} PRIVATE ${SANITIZERS})

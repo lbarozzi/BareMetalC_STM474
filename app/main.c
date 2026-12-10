@@ -11,6 +11,7 @@
  * PASSO 16 -- Fault handler dedicati (hal/hal_fault.c). Dopo un fault il LED
  *   resta acceso 2 secondi; con il debugger si legge la causa in last_fault.
  *   La stringa fw_id identifica la versione dentro il file .bin.
+ * PASSO 17 -- Pulsante B1: pausa / ripresa del lampeggio.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -32,6 +33,7 @@
 #include "hal_watchdog.h"
 #include "led_driver.h"
 #include "pot_driver.h"
+#include "button_driver.h"
 #include "blink_app.h"
 
 /* PASSO 13: la "vtable" dell'applicazione, compilata con i driver veri.
@@ -39,13 +41,14 @@
 static const BlinkAppIo app_io = {
     .read_pot = pot_read_raw,
     .set_led  = led_set,
-    .get_ms   = hal_timer_get_ms,
+    .get_ms      = hal_timer_get_ms,
+    .read_button = button_read,
 };
 
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step16 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step17 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -88,6 +91,7 @@ int main(void)
     (void)hal_timer_init();
     (void)led_init();
     (void)pot_init();
+    (void)button_init();
 
     switch (hal_system_get_reset_cause()) {
     case HAL_RESET_WATCHDOG: segnala_reset_da_watchdog(); break;

@@ -6,6 +6,7 @@
  *           (PP = porta: 01 = A, 02 = B, 03 = C; NN = numero del pin),
  *           come nell'esempio della guida al par. 20.1.
  * PASSO 08: le funzioni restituiscono un esito (pin inesistente -> HAL_ERR_PARAM).
+ * PASSO 17: anche ingressi (senza pull interno: il circuito esterno decide il livello).
  */
 #ifndef HAL_GPIO_H
 #define HAL_GPIO_H
@@ -21,5 +22,11 @@ HalStatus hal_gpio_init_output(GpioPin pin);
 
 /** Porta l'uscita a livello alto o basso. */
 HalStatus hal_gpio_write(GpioPin pin, GpioState state);
+
+/** Configura il pin come ingresso digitale, senza resistenze di pull interne. */
+HalStatus hal_gpio_init_input(GpioPin pin);
+
+/** Legge il livello di un ingresso. */
+HalStatus hal_gpio_read(GpioPin pin, GpioState *out_state);
 
 #endif /* HAL_GPIO_H */

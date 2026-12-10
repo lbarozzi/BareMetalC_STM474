@@ -8,6 +8,7 @@
  *   guida par. 13.1) passata dall'esterno. blink_app.c non include piu'
  *   nessun driver: usa solo quello che riceve. Chi la chiama decide se
  *   dietro ci sono i driver veri (main.c) o dei finti (test, passo 14).
+ * PASSO 17: il pulsante B1 mette in pausa / fa ripartire il lampeggio.
  */
 #ifndef BLINK_APP_H
 #define BLINK_APP_H
@@ -21,6 +22,7 @@ typedef struct {
     HalStatus (*read_pot)(uint16_t *out_value);   /**< posizione del potenziometro 0..4095 */
     HalStatus (*set_led)(bool on);                /**< accende/spegne il LED */
     uint32_t  (*get_ms)(void);                    /**< millisecondi dal boot */
+    HalStatus (*read_button)(bool *out_pressed);  /**< PASSO 17: B1 premuto adesso? (grezzo) */
 } BlinkAppIo;
 
 /** Inizializza lo stato. `io` deve restare valida per tutta la vita del programma.

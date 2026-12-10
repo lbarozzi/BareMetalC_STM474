@@ -15,6 +15,7 @@ static uint16_t  fake_pot_value;
 static HalStatus fake_pot_status;
 static bool      fake_led_on;
 static int       fake_led_toggles;
+static bool      fake_button;
 
 static HalStatus fake_read_pot(uint16_t *out_value)
 {
@@ -36,10 +37,17 @@ static uint32_t fake_get_ms(void)
     return fake_now;
 }
 
+static HalStatus fake_read_button(bool *out_pressed)
+{
+    *out_pressed = fake_button;
+    return HAL_OK;
+}
+
 static const BlinkAppIo fake_io = {
     .read_pot = fake_read_pot,
     .set_led  = fake_set_led,
-    .get_ms   = fake_get_ms,
+    .get_ms      = fake_get_ms,
+    .read_button = fake_read_button,
 };
 
 static void setup(uint32_t start_ms, uint16_t pot, HalStatus pot_status)
@@ -49,6 +57,7 @@ static void setup(uint32_t start_ms, uint16_t pot, HalStatus pot_status)
     fake_pot_status  = pot_status;
     fake_led_on      = false;
     fake_led_toggles = 0;
+    fake_button      = false;
     CHECK_EQ(HAL_OK, blink_app_init(&fake_io));
 }
 
@@ -108,6 +117,40 @@ static void test_works_across_counter_wraparound(void)
     CHECK_EQ(3000 / BLINK_PERIOD_MIN_MS, toggles_in(3000));
 }
 
+/* Simula una pressione "pulita" di 100 ms */
+static void press_button(void)
+{
+    fake_button = true;
+    run_for(100);
+    fake_button = false;
+    run_for(100);
+}
+
+static void test_button_pauses_and_resumes(void)
+{
+    setup(0, 0, HAL_OK);
+    run_for(1000);
+    press_button();
+    CHECK(!fake_led_on);                                      /* in pausa: LED spento... */
+    CHECK_EQ(0, toggles_in(3000));                            /* ...e fermo */
+    press_button();
+    CHECK_EQ(3000 / BLINK_PERIOD_MIN_MS, toggles_in(3000));   /* riparte */
+}
+
+static void test_bouncing_press_counts_once(void)
+{
+    setup(0, 0, HAL_OK);
+    run_for(1000);
+    /* rimbalzi: 4 ms premuto / 4 ms rilasciato per 40 ms, poi premuto stabile */
+    for (int i = 0; i < 5; i++) {
+        fake_button = true;  run_for(4);
+        fake_button = false; run_for(4);
+    }
+    fake_button = true;  run_for(100);
+    fake_button = false; run_for(100);
+    CHECK_EQ(0, toggles_in(3000));                            /* UNA pausa, non pausa+ripresa+... */
+}
+
 int main(void)
 {
     RUN_TEST(test_init_rejects_missing_functions);
@@ -115,5 +158,7 @@ int main(void)
     RUN_TEST(test_pot_at_maximum_blinks_slow);
     RUN_TEST(test_read_error_gives_fault_blink);
     RUN_TEST(test_works_across_counter_wraparound);
+    RUN_TEST(test_button_pauses_and_resumes);
+    RUN_TEST(test_bouncing_press_counts_once);
     return TEST_SUMMARY();
 }

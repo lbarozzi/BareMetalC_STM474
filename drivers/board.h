@@ -12,6 +12,12 @@
 #include "hal_gpio.h"
 
 #define BOARD_PIN_LED   0x0105u   /* PA5: LD2 verde della Nucleo */
+
+/* PASSO 17: B1 (pulsante blu) su PC13. Sulla Nucleo-G474RE (MB1367) il pulsante
+   porta PC13 a VDD e c'e' un pull-down esterno: premuto = livello ALTO.
+   VERIFICARE sullo schema della propria scheda: su altre Nucleo e' attivo basso. */
+#define BOARD_PIN_BUTTON             0x030Du   /* PC13 */
+#define BOARD_BUTTON_PRESSED_LEVEL   GPIO_PIN_HIGH
 /* Il potenziometro e' su A0 = PA0 = ADC1_IN1: lo sa hal_adc_read_an0() */
 
 #endif /* BOARD_H */
