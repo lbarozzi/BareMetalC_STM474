@@ -20,18 +20,27 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-add_executable(firmware.elf
-    main.c
+# Opzioni di compilazione per TUTTI i file (main.c e HAL)
+add_compile_options(${MCU_FLAGS} -ffreestanding -fno-common -Wall)
+
+# ---------------------------------------------------------------------------
+# PASSO 05: la HAL diventa una libreria. Gli header CMSIS (registri con nome)
+# sono PRIVATE: li vede solo la HAL. Se main.c prova a includere stm32g4xx.h
+# la compilazione fallisce: i registri restano chiusi dentro hal/.
+# ---------------------------------------------------------------------------
+add_library(hal STATIC
     hal/hal_adc.c
     hal/hal_gpio.c
     hal/hal_timer.c
     hal/hal_system.c)
+target_include_directories(hal
+    PUBLIC  ${CMAKE_SOURCE_DIR}/hal                            # hal_*.h: per chi usa la HAL
+    PRIVATE ${CMAKE_SOURCE_DIR}/third_party/cmsis/core          # CMSIS: solo per la HAL
+            ${CMAKE_SOURCE_DIR}/third_party/cmsis/device_g4)
+target_compile_definitions(hal PRIVATE STM32G474xx)          # sceglie il modello in stm32g4xx.h
 
-# La cartella hal/ contiene le interfacce (hal_*.h) usate da main.c
-target_include_directories(firmware.elf PRIVATE ${CMAKE_SOURCE_DIR}/hal)
-
-target_compile_options(firmware.elf PRIVATE
-    ${MCU_FLAGS} -ffreestanding -fno-common -Wall)
+add_executable(firmware.elf main.c)
+target_link_libraries(firmware.elf PRIVATE hal)
 
 target_link_options(firmware.elf PRIVATE
     ${MCU_FLAGS}

@@ -1,46 +1,37 @@
 /*
  * hal_adc.c -- implementazione di hal_adc.h per STM32G474.
  * Livello: HAL.
- *
  * Richiede hal_timer_init() gia' eseguita (usa hal_timer_delay_ms).
  *
- * PASSO 01: e' lo stesso codice che stava in main.c, solo SPOSTATO qui.
- * Restano i difetti [NO-xx]: li correggeremo nei prossimi passi,
- * ma ora sappiamo DOVE correggerli: in un solo file.
+ * PASSO 05: registri e bit con i nomi CMSIS (stm32g4xx.h) invece degli
+ * indirizzi scritti a mano [NO-02]. main.c non cambia di una riga.
  */
 #include "hal_adc.h"
 #include "hal_timer.h"
+#include "stm32g4xx.h"
 
-/* Registri: ancora indirizzi scritti a mano [NO-02] (passo 05) */
-#define REG(addr) (*(volatile uint32_t *)(addr))
-
-#define RCC_AHB2ENR   REG(0x4002104C)
-#define ADC1_ISR      REG(0x50000000)
-#define ADC1_CR       REG(0x50000008)
-#define ADC1_SMPR1    REG(0x50000014)
-#define ADC1_SQR1     REG(0x50000030)
-#define ADC1_DR       REG(0x50000040)
-#define ADC12_CCR     REG(0x50000308)
+#define ADC_CH_AN0             1u   /* PA0 = ADC1_IN1 (datasheet, tabella dei pin) */
+#define ADC_SAMPLE_640_CYCLES  7u   /* campionamento lungo: il potenziometro ha impedenza alta */
 
 void hal_adc_init(void)
 {
-    RCC_AHB2ENR |= (1 << 13);                /* clock ADC12 */
+    RCC->AHB2ENR |= RCC_AHB2ENR_ADC12EN;
 
-    ADC12_CCR |= (1 << 16);                  /* CKMODE = HCLK/1 */
-    ADC1_CR &= ~(1u << 29);                  /* esce da deep power down */
-    ADC1_CR |= (1 << 28);                    /* abilita regolatore */
-    hal_timer_delay_ms(1);                   /* PASSO 03: >= 20 us per il regolatore, ora misurati davvero */
-    ADC1_CR |= (1u << 31);                   /* calibrazione */
-    while (ADC1_CR & (1u << 31));            /* attesa senza timeout [NO-08] */
-    ADC1_SMPR1 = 7 << 3;                     /* sampling CH1 */
-    ADC1_SQR1 = 1 << 6;                      /* SQ1 = canale 1 (PA0) */
-    ADC1_CR |= 1;                            /* ADEN */
-    while (!(ADC1_ISR & 1));                 /* attesa ADRDY senza timeout [NO-08] */
+    ADC12_COMMON->CCR |= ADC_CCR_CKMODE_0;   /* CKMODE = 01: clock sincrono HCLK/1 */
+    ADC1->CR &= ~ADC_CR_DEEPPWD;             /* esce da deep power down */
+    ADC1->CR |= ADC_CR_ADVREGEN;             /* abilita il regolatore interno */
+    hal_timer_delay_ms(1);                   /* >= 20 us per il regolatore */
+    ADC1->CR |= ADC_CR_ADCAL;                /* calibrazione */
+    while (ADC1->CR & ADC_CR_ADCAL);         /* attesa senza timeout [NO-08] (passo 08) */
+    ADC1->SMPR1 = ADC_SAMPLE_640_CYCLES << ADC_SMPR1_SMP1_Pos;
+    ADC1->SQR1  = ADC_CH_AN0 << ADC_SQR1_SQ1_Pos;   /* 1 conversione, canale 1 */
+    ADC1->CR |= ADC_CR_ADEN;
+    while (!(ADC1->ISR & ADC_ISR_ADRDY));    /* [NO-08] */
 }
 
 uint16_t hal_adc_read_an0(void)
 {
-    ADC1_CR |= 4;                            /* ADSTART */
-    while (!(ADC1_ISR & 4));                 /* attesa EOC senza timeout [NO-08] */
-    return (uint16_t)ADC1_DR;
+    ADC1->CR |= ADC_CR_ADSTART;
+    while (!(ADC1->ISR & ADC_ISR_EOC));      /* [NO-08] */
+    return (uint16_t)ADC1->DR;
 }
