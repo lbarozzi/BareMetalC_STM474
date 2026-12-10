@@ -6,11 +6,13 @@
  * PASSO 02 -- Stessa cosa per l'uscita: hal/hal_gpio.c, puntatore set_output_pin.
  * PASSO 03 -- Il ritardo usa il SysTick (hal/hal_timer.c), puntatore delay_ms.
  *   Sparisce aspetta(): ora il tempo non dipende piu' dall'ottimizzazione.
+ * PASSO 04 -- Il clock e' configurato in modo esplicito (hal/hal_system.c).
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
 
 #include <stdint.h>
+#include "hal_system.h"
 #include "hal_adc.h"
 #include "hal_gpio.h"
 #include "hal_timer.h"
@@ -56,8 +58,9 @@ void Reset_Handler(void)
 
 int main(void)
 {
-    /* Clock: si resta su HSI16 di default e si spera che vada bene [NO-06] */
-    hal_timer_init();                        /* PASSO 03: per primo, l'ADC lo usa per le sue attese */
+    hal_system_init();                       /* PASSO 04: clock dichiarato (non piu' [NO-06]) */
+
+    hal_timer_init();                        /* PASSO 03: prima dell'ADC, che lo usa per le sue attese */
     delay_ms = hal_timer_delay_ms;           /* PASSO 03: il loop aspettera' da qui */
 
     hal_gpio_init_output(PIN_STATUS_LED);    /* PASSO 02: tocca solo PA5 (non piu' [NO-07]) */

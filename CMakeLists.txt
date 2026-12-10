@@ -24,7 +24,8 @@ add_executable(firmware.elf
     main.c
     hal/hal_adc.c
     hal/hal_gpio.c
-    hal/hal_timer.c)
+    hal/hal_timer.c
+    hal/hal_system.c)
 
 # La cartella hal/ contiene le interfacce (hal_*.h) usate da main.c
 target_include_directories(firmware.elf PRIVATE ${CMAKE_SOURCE_DIR}/hal)
