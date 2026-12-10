@@ -1,24 +1,17 @@
 /*
  * main.c  --  Nucleo-G474RE: lampeggio LED (LD2 / PA5) con periodo letto da A0 (PA0 / ADC1_IN1)
  *
- * PASSO 01 -- La lettura di A0 esce da main.c e va nella HAL (hal/hal_adc.c).
- *   Il loop non chiama hal_adc_read_an0() direttamente: chiama un PUNTATORE
- *   A FUNZIONE, read_analog_value, che viene impostato nell'inizializzazione.
- *   Cambiando una sola riga dell'init si cambia la sorgente del valore,
- *   senza toccare il loop.
+ * PASSO 01 -- La lettura di A0 e' nella HAL (hal/hal_adc.c), chiamata
+ *   tramite il puntatore read_analog_value impostato nell'init.
+ * PASSO 02 -- Stessa cosa per l'uscita: hal/hal_gpio.c, puntatore set_output_pin.
+ *   main.c non contiene piu' nessun registro GPIO.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
 
 #include <stdint.h>
 #include "hal_adc.h"
-
-/* ---- "Registri": numeri magici sparsi, nessuna struct, nessun nome sensato [NO-02] ---- */
-#define REG(addr) (*(volatile uint32_t *)(addr))
-
-#define RCC_AHB2ENR   REG(0x4002104C)
-#define GPIOA_MODER   REG(0x48000000)
-#define GPIOA_ODR     REG(0x48000014)
+#include "hal_gpio.h"
 
 /* ---- Variabili globali per tutto, anche dove basterebbe una locale [NO-03] ---- */
 int valore;
@@ -27,6 +20,9 @@ int i, j;
 
 /* ---- PASSO 01: da dove arriva il valore analogico? Lo decide l'init ---- */
 static uint16_t (*read_analog_value)(void);
+
+/* ---- PASSO 02: su quale uscita scriviamo? Lo decide l'init ---- */
+static void (*set_output_pin)(GpioPin pin, GpioState state);
 
 /* ---- Startup scritto a mano dentro main.c [NO-01] ---- */
 extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
@@ -64,12 +60,13 @@ void aspetta(int ms)
 int main(void)
 {
     /* Clock: si resta su HSI16 di default e si spera che vada bene [NO-06] */
-    RCC_AHB2ENR |= 1;                        /* GPIOA (il clock dell'ADC ora lo accende la HAL) */
-
-    GPIOA_MODER = 0xABFFF7FF;                /* sovrascrive TUTTA la porta per settare PA5 [NO-07] */
+    hal_gpio_init_output(PIN_STATUS_LED);    /* PASSO 02: tocca solo PA5 (non piu' [NO-07]) */
+    set_output_pin = hal_gpio_write;         /* PASSO 02: il loop scrivera' da qui */
 
     hal_adc_init();                          /* PASSO 01: tutta la configurazione ADC e' nella HAL */
     read_analog_value = hal_adc_read_an0;    /* PASSO 01: il loop leggera' da qui */
+
+    GpioState led = GPIO_PIN_LOW;            /* stato del LED: lo ricorda main, non il registro ODR */
 
     /* Super-loop bloccante: tutto in sequenza, niente interrupt, niente timer [NO-09] */
     while (1) {
@@ -77,7 +74,8 @@ int main(void)
 
         ritardo = valore / 2 + 150;          /* 150..2197 ms, formula magica [NO-02] */
 
-        GPIOA_ODR ^= (1 << 5);               /* read-modify-write non atomico su ODR [NO-11] */
+        led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
+        set_output_pin(PIN_STATUS_LED, led); /* scrittura atomica via BSRR (non piu' [NO-11]) */
 
         aspetta(ritardo);                    /* CPU al 100% per niente [NO-05][NO-09] */
         /* nessun watchdog: se qualcosa si pianta, si pianta per sempre [NO-12] */
