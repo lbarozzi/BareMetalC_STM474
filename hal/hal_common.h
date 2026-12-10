@@ -13,6 +13,8 @@ typedef enum {
     HAL_ERR_PARAM,       /**< parametro non valido (pin, canale, puntatore nullo) */
     HAL_ERR_TIMEOUT,     /**< la periferica non ha risposto in tempo */
     HAL_ERR_NOT_READY,   /**< periferica non inizializzata */
+    HAL_ERR_NACK,        /**< PASSO 19: il dispositivo I2C non ha risposto (assente o indirizzo sbagliato) */
+    HAL_ERR_BUS,         /**< PASSO 19: bus non utilizzabile */
 } HalStatus;
 
 #endif /* HAL_COMMON_H */

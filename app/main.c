@@ -13,6 +13,8 @@
  *   La stringa fw_id identifica la versione dentro il file .bin.
  * PASSO 17 -- Pulsante B1: pausa / ripresa del lampeggio.
  * PASSO 18 -- blink_app e' una macchina a stati (RUNNING / PAUSED / FAULT).
+ * PASSO 19 -- Bus I2C e ricerca del display: al boot 2 lampi lenti = display
+ *   trovato, 10 lampi rapidi = display assente (il firmware funziona lo stesso).
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
@@ -29,9 +31,12 @@
  *   [NO-12] nessun watchdog ............... passo 15
  */
 
+#include <stdbool.h>
 #include "hal_system.h"
 #include "hal_timer.h"
 #include "hal_watchdog.h"
+#include "hal_i2c.h"
+#include "board.h"
 #include "led_driver.h"
 #include "pot_driver.h"
 #include "button_driver.h"
@@ -49,7 +54,7 @@ static const BlinkAppIo app_io = {
 /* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
    section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
 __attribute__((used, section(".fw_id")))
-static const char fw_id[] = "nucleo474_blink lab4-step18 " __DATE__ " " __TIME__;
+static const char fw_id[] = "nucleo474_blink lab4-step19 " __DATE__ " " __TIME__;
 
 /* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
    debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
@@ -83,6 +88,26 @@ static void segnala_reset_da_fault(void)
     hal_timer_delay_ms(500);
 }
 
+/* PASSO 19: configurazione con campi nominati (guida par. 21.3) */
+static const I2cConfig oled_i2c = {
+    .bus      = BOARD_OLED_I2C_BUS,
+    .speed_hz = BOARD_OLED_I2C_HZ,
+};
+
+/* PASSO 19: il display risponde? Bloccante, ma siamo nell'init (watchdog spento) */
+static void segnala_display(bool trovato)
+{
+    uint32_t lampi = trovato ? 2u : 10u;
+    uint32_t ms    = trovato ? 300u : 60u;
+    for (uint32_t i = 0; i < lampi; i++) {
+        (void)led_set(true);
+        hal_timer_delay_ms(ms);
+        (void)led_set(false);
+        hal_timer_delay_ms(ms);
+    }
+    hal_timer_delay_ms(500);
+}
+
 int main(void)
 {
     /* Ordine di avvio: clock -> base dei tempi -> driver -> applicazione.
@@ -99,6 +124,9 @@ int main(void)
     case HAL_RESET_FAULT:    segnala_reset_da_fault();    break;
     default:                 break;
     }
+
+    (void)hal_i2c_init(&oled_i2c);
+    segnala_display(hal_i2c_probe(BOARD_OLED_I2C_BUS, BOARD_OLED_I2C_ADDR));
 
     (void)blink_app_init(&app_io);
 
