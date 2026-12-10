@@ -4,6 +4,7 @@
  *
  * PASSO 02: MODER modificato solo sui 2 bit del pin [NO-07], BSRR [NO-11].
  * PASSO 05: porte e registri con i nomi CMSIS [NO-02].
+ * PASSO 08: pin non validi rifiutati con HAL_ERR_PARAM invece di scrivere chissa' dove.
  */
 #include "hal_gpio.h"
 #include "stm32g4xx.h"
@@ -16,8 +17,16 @@ static GPIO_TypeDef *const ports[4] = { 0, GPIOA, GPIOB, GPIOC };
 static uint32_t pin_port(GpioPin pin) { return (uint32_t)(pin >> 8); }
 static uint32_t pin_num(GpioPin pin)  { return (uint32_t)(pin & 0xFFu); }
 
-void hal_gpio_init_output(GpioPin pin)
+static int pin_is_valid(GpioPin pin)
 {
+    return pin_port(pin) >= 1u && pin_port(pin) <= 3u && pin_num(pin) <= 15u;
+}
+
+HalStatus hal_gpio_init_output(GpioPin pin)
+{
+    if (!pin_is_valid(pin)) {
+        return HAL_ERR_PARAM;
+    }
     GPIO_TypeDef *port = ports[pin_port(pin)];
     uint32_t shift = 2u * pin_num(pin);
 
@@ -26,11 +35,16 @@ void hal_gpio_init_output(GpioPin pin)
 
     port->OTYPER &= ~(1u << pin_num(pin));                       /* push-pull */
     port->MODER = (port->MODER & ~(3u << shift)) | (MODER_OUTPUT << shift);
+    return HAL_OK;
 }
 
-void hal_gpio_write(GpioPin pin, GpioState state)
+HalStatus hal_gpio_write(GpioPin pin, GpioState state)
 {
+    if (!pin_is_valid(pin)) {
+        return HAL_ERR_PARAM;
+    }
     GPIO_TypeDef *port = ports[pin_port(pin)];
     uint32_t mask = 1u << pin_num(pin);
     port->BSRR = (state == GPIO_PIN_HIGH) ? mask : (mask << 16);
+    return HAL_OK;
 }

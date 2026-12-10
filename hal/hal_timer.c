@@ -18,10 +18,11 @@ void SysTick_Handler(void)
     ms_ticks++;
 }
 
-void hal_timer_init(void)
+HalStatus hal_timer_init(void)
 {
     ms_ticks = 0u;
-    SysTick_Config(hal_system_clock_hz() / 1000u);   /* interrupt ogni 1 ms */
+    /* PASSO 08: SysTick_Config() restituisce 1 se il valore non sta nei 24 bit del contatore */
+    return (SysTick_Config(hal_system_clock_hz() / 1000u) == 0u) ? HAL_OK : HAL_ERR_PARAM;
 }
 
 uint32_t hal_timer_get_ms(void)

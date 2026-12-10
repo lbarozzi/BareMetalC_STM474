@@ -3,6 +3,7 @@
  * Livello: HAL.
  *
  * PASSO 05: registri e bit con i nomi CMSIS [NO-02].
+ * PASSO 08: se il clock non parte, l'errore viene restituito.
  */
 #include "hal_system.h"
 #include "stm32g4xx.h"
@@ -10,11 +11,24 @@
 /* Limite alle attese: un clock che non parte non deve bloccare per sempre [NO-08] */
 #define MAX_WAIT_LOOPS  100000u
 
-void hal_system_init(void)
+/* Attende che (reg & mask) == expected, al massimo MAX_WAIT_LOOPS giri.
+   Qui il tick non c'e' ancora: si contano i giri invece dei millisecondi. */
+static HalStatus wait_bits(volatile uint32_t *reg, uint32_t mask, uint32_t expected)
+{
+    for (uint32_t n = 0; n < MAX_WAIT_LOOPS; n++) {
+        if ((*reg & mask) == expected) {
+            return HAL_OK;
+        }
+    }
+    return HAL_ERR_TIMEOUT;
+}
+
+HalStatus hal_system_init(void)
 {
     /* 1. Oscillatore interno HSI16 acceso e stabile */
     RCC->CR |= RCC_CR_HSION;
-    for (uint32_t n = 0; n < MAX_WAIT_LOOPS && !(RCC->CR & RCC_CR_HSIRDY); n++) {
+    if (wait_bits(&RCC->CR, RCC_CR_HSIRDY, RCC_CR_HSIRDY) != HAL_OK) {
+        return HAL_ERR_TIMEOUT;
     }
 
     /* 2. Flash: fino a 20 MHz bastano 0 wait-state (RM0440). Prefetch e cache accese. */
@@ -26,8 +40,7 @@ void hal_system_init(void)
 
     /* 4. Clock di sistema = HSI16 (SW = 01), e verifica che il cambio sia avvenuto */
     RCC->CFGR = (RCC->CFGR & ~RCC_CFGR_SW) | RCC_CFGR_SW_0;
-    for (uint32_t n = 0; n < MAX_WAIT_LOOPS && (RCC->CFGR & RCC_CFGR_SWS) != RCC_CFGR_SWS_0; n++) {
-    }
+    return wait_bits(&RCC->CFGR, RCC_CFGR_SWS, RCC_CFGR_SWS_0);
 }
 
 uint32_t hal_system_clock_hz(void)

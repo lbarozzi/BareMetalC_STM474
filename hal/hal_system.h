@@ -9,12 +9,13 @@
 #define HAL_SYSTEM_H
 
 #include <stdint.h>
+#include "hal_common.h"
 
 /** Frequenza scelta per il core: HSI16, nessun PLL. */
 #define HAL_SYSTEM_CLOCK_HZ  16000000u
 
 /** Configura il clock: HSI16 come sorgente, prescaler a 1, 0 wait-state di flash. */
-void hal_system_init(void);
+HalStatus hal_system_init(void);
 
 /** Frequenza del core in Hz (usata dal timer per calcolare il millisecondo). */
 uint32_t hal_system_clock_hz(void);

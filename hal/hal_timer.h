@@ -10,9 +10,10 @@
 #define HAL_TIMER_H
 
 #include <stdint.h>
+#include "hal_common.h"
 
 /** Avvia il tick da 1 ms. */
-void hal_timer_init(void);
+HalStatus hal_timer_init(void);
 
 /** Millisecondi trascorsi dal boot. */
 uint32_t hal_timer_get_ms(void);
