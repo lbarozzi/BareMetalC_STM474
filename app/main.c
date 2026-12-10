@@ -8,12 +8,15 @@
  *   a blink_app le funzioni da usare, raccolte nella struct BlinkAppIo.
  * PASSO 15 -- Watchdog avviato per ultimo e servito a ogni giro del loop.
  *   Se la MCU riparte per colpa del watchdog, al boot il LED fa 5 lampi rapidi.
+ * PASSO 16 -- Fault handler dedicati (hal/hal_fault.c). Dopo un fault il LED
+ *   resta acceso 2 secondi; con il debugger si legge la causa in last_fault.
+ *   La stringa fw_id identifica la versione dentro il file .bin.
  *
  * Difetti del codice di partenza (git show lab4-step0:main.c):
  *   [NO-01] monolitico .................... risolto al passo 06
  *   [NO-02] numeri magici ................. passi 05 e 10
  *   [NO-03] variabili globali ............. passo 07
- *   [NO-04] un solo handler per i fault ... ANCORA DA FARE (passo 16)
+ *   [NO-04] un solo handler per i fault ... passo 16
  *   [NO-05] delay a ciclo vuoto ........... passo 03
  *   [NO-06] clock implicito ............... passo 04
  *   [NO-07] MODER sovrascritto ............ passo 02
@@ -39,6 +42,15 @@ static const BlinkAppIo app_io = {
     .get_ms   = hal_timer_get_ms,
 };
 
+/* PASSO 16: identificativo leggibile nel .bin (strings firmware.bin | grep nucleo).
+   section + KEEP nel linker script: il linker non lo scarta anche se nessuno lo usa. */
+__attribute__((used, section(".fw_id")))
+static const char fw_id[] = "nucleo474_blink lab4-step16 " __DATE__ " " __TIME__;
+
+/* PASSO 16: copia della scatola nera, volatile e globale-di-file perche' il
+   debugger la possa leggere (watch: last_fault) anche con l'ottimizzazione attiva */
+static volatile HalFaultRecord last_fault;
+
 #define WATCHDOG_TIMEOUT_MS  500u   /* il loop gira ogni ~1 ms: 500 ms e' un margine ampio */
 
 /* PASSO 15: 5 lampi rapidi = "sono ripartito perche' mi ero bloccato".
@@ -54,6 +66,19 @@ static void segnala_reset_da_watchdog(void)
     hal_timer_delay_ms(500);
 }
 
+/* PASSO 16: LED acceso fisso per 2 s = "sono ripartito dopo un fault" */
+static void segnala_reset_da_fault(void)
+{
+    HalFaultRecord rec;
+    if (hal_system_get_last_fault(&rec)) {
+        last_fault = rec;                    /* <- breakpoint qui per leggere cfsr e pc */
+    }
+    (void)led_set(true);
+    hal_timer_delay_ms(2000);
+    (void)led_set(false);
+    hal_timer_delay_ms(500);
+}
+
 int main(void)
 {
     /* Ordine di avvio: clock -> base dei tempi -> driver -> applicazione.
@@ -64,8 +89,10 @@ int main(void)
     (void)led_init();
     (void)pot_init();
 
-    if (hal_system_get_reset_cause() == HAL_RESET_WATCHDOG) {
-        segnala_reset_da_watchdog();
+    switch (hal_system_get_reset_cause()) {
+    case HAL_RESET_WATCHDOG: segnala_reset_da_watchdog(); break;
+    case HAL_RESET_FAULT:    segnala_reset_da_fault();    break;
+    default:                 break;
     }
 
     (void)blink_app_init(&app_io);

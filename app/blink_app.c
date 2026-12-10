@@ -7,6 +7,7 @@
  *   Nessun #include di driver o HAL (tranne hal_common.h per HalStatus).
  * PASSO 15: con l'opzione CMake LAB_PROVA_BLOCCO=ON, girando il potenziometro
  *   a fondo corsa il programma si blocca apposta (per vedere il watchdog).
+ * PASSO 16: con LAB_PROVA_FAULT=ON, a fondo corsa si divide per zero (fault).
  */
 #include <stdbool.h>
 #include <stdint.h>
@@ -54,6 +55,12 @@ void blink_app_step(void)
             if (valore > 4000u) {
                 for (;;) {
                 }                            /* blocco provocato: solo il watchdog ci tira fuori */
+            }
+#endif
+#ifdef LAB_PROVA_FAULT
+            if (valore > 4000u) {
+                volatile uint32_t zero = 0u;     /* volatile: il compilatore non puo' "vedere" lo zero */
+                ritardo = 1000u / zero;          /* UsageFault -> fault handler -> reset */
             }
 #endif
             ritardo = blink_period_from_adc(adc_filter_add(&filtro, valore));

@@ -5,22 +5,28 @@
  * PASSO 05: registri e bit con i nomi CMSIS [NO-02].
  * PASSO 08: se il clock non parte, l'errore viene restituito.
  * PASSO 15: lettura della causa di reset da RCC->CSR.
+ * PASSO 16: abilitazione dei fault dedicati e lettura della scatola nera.
  */
 #include "hal_system.h"
+#include "hal_fault_internal.h"
 #include "stm32g4xx.h"
 
 /* Limite alle attese: un clock che non parte non deve bloccare per sempre [NO-08] */
 #define MAX_WAIT_LOOPS  100000u
 
-static HalResetCause reset_cause = HAL_RESET_OTHER;
+static HalResetCause  reset_cause = HAL_RESET_OTHER;
+static bool           has_fault;
+static HalFaultRecord last_fault;
 
 /* Legge (e azzera) i flag di reset di RCC->CSR. L'ordine dei test conta:
    un reset da watchdog o software attiva ANCHE PINRSTF, il power-on attiva anche BORRSTF. */
 static void capture_reset_cause(void)
 {
     uint32_t csr = RCC->CSR;
+    has_fault = hal_fault_take_record(&last_fault);
 
-    if (csr & RCC_CSR_IWDGRSTF)      reset_cause = HAL_RESET_WATCHDOG;
+    if (has_fault)                   reset_cause = HAL_RESET_FAULT;    /* e' anche un reset software */
+    else if (csr & RCC_CSR_IWDGRSTF) reset_cause = HAL_RESET_WATCHDOG;
     else if (csr & RCC_CSR_SFTRSTF)  reset_cause = HAL_RESET_SOFTWARE;
     else if (csr & RCC_CSR_BORRSTF)  reset_cause = HAL_RESET_POWER_ON;
     else if (csr & RCC_CSR_PINRSTF)  reset_cause = HAL_RESET_PIN;
@@ -44,6 +50,10 @@ static HalStatus wait_bits(volatile uint32_t *reg, uint32_t mask, uint32_t expec
 HalStatus hal_system_init(void)
 {
     capture_reset_cause();
+
+    /* PASSO 16: ogni tipo di fault ha il suo handler invece di finire tutto in HardFault */
+    SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
+    SCB->CCR   |= SCB_CCR_DIV_0_TRP_Msk;     /* divisione intera per zero -> UsageFault (di default da' 0!) */
 
     /* 1. Oscillatore interno HSI16 acceso e stabile */
     RCC->CR |= RCC_CR_HSION;
@@ -71,4 +81,13 @@ uint32_t hal_system_clock_hz(void)
 HalResetCause hal_system_get_reset_cause(void)
 {
     return reset_cause;
+}
+
+bool hal_system_get_last_fault(HalFaultRecord *out)
+{
+    if (!has_fault || out == 0) {
+        return false;
+    }
+    *out = last_fault;
+    return true;
 }
