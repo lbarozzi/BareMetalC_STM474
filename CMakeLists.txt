@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # Il compilatore NON si sceglie qui: lo sceglie il toolchain file
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
-project(nucleo474_blink VERSION 0.2.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.3.0 LANGUAGES C ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -57,11 +57,39 @@ add_library(platform OBJECT
     ${PLATFORM_DIR}/system_stm32g4xx.c)
 target_link_libraries(platform PRIVATE cmsis)
 
+# Il "pacchetto" HAL che vedono i livelli superiori: interfaccia + implementazione
+add_library(hal INTERFACE)
+target_link_libraries(hal INTERFACE hal_stm32)
+
+# ---------------------------------------------------------------------------
+# Livelli superiori (guida par. 5, 10.3, 16.1)
+# Ogni livello vede se stesso e quelli SOTTO. Se un driver prova a includere
+# un header di services/ o app/, il compilatore da' errore: e' voluto.
+# ---------------------------------------------------------------------------
+add_library(drivers STATIC
+    drivers/board.c
+    drivers/led_driver.c
+    drivers/pot_driver.c)
+target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
+# PRIVATE: i driver usano la HAL, ma chi usa i driver NON vede gli header hal_*.h
+# (regola "Application -> HAL vietato" verificata dal compilatore)
+target_link_libraries(drivers PRIVATE hal)
+
+add_library(services STATIC
+    services/blink_rate.c)
+target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
+target_link_libraries(services PUBLIC drivers)
+
+add_library(app STATIC
+    app/blink_app.c)
+target_include_directories(app PUBLIC ${CMAKE_SOURCE_DIR}/app)
+target_link_libraries(app PUBLIC services)
+
 # ---------------------------------------------------------------------------
 # Firmware
 # ---------------------------------------------------------------------------
 add_executable(firmware.elf app/main.c)
-target_link_libraries(firmware.elf PRIVATE platform hal_stm32)
+target_link_libraries(firmware.elf PRIVATE platform app)
 
 target_link_options(firmware.elf PRIVATE
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array usata dallo startup

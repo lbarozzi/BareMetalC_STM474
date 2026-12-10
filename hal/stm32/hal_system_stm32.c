@@ -50,6 +50,11 @@ uint32_t hal_system_core_clock_hz(void)
     return SystemCoreClock;
 }
 
+void hal_system_idle(void)
+{
+    __WFI();   /* Wait For Interrupt: il core si ferma, le periferiche continuano */
+}
+
 void hal_system_reset(void)
 {
     NVIC_SystemReset();
