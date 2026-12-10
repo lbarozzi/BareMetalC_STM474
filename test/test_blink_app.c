@@ -1,0 +1,119 @@
+/*
+ * test_blink_app.c -- test su PC dell'applicazione con una BlinkAppIo FINTA.
+ * Guida par. 13.4 e 33: il mock si inietta attraverso la vtable.
+ *
+ * Il tempo e' finto anche lui: fake_now avanza solo quando lo decide il test,
+ * quindi 10 secondi di funzionamento si simulano in pochi microsecondi.
+ */
+#include "unit_test.h"
+#include "blink_app.h"
+#include "blink_rate.h"
+
+/* ---- Il mondo finto ---- */
+static uint32_t  fake_now;
+static uint16_t  fake_pot_value;
+static HalStatus fake_pot_status;
+static bool      fake_led_on;
+static int       fake_led_toggles;
+
+static HalStatus fake_read_pot(uint16_t *out_value)
+{
+    *out_value = fake_pot_value;
+    return fake_pot_status;
+}
+
+static HalStatus fake_set_led(bool on)
+{
+    if (on != fake_led_on) {
+        fake_led_toggles++;
+    }
+    fake_led_on = on;
+    return HAL_OK;
+}
+
+static uint32_t fake_get_ms(void)
+{
+    return fake_now;
+}
+
+static const BlinkAppIo fake_io = {
+    .read_pot = fake_read_pot,
+    .set_led  = fake_set_led,
+    .get_ms   = fake_get_ms,
+};
+
+static void setup(uint32_t start_ms, uint16_t pot, HalStatus pot_status)
+{
+    fake_now         = start_ms;
+    fake_pot_value   = pot;
+    fake_pot_status  = pot_status;
+    fake_led_on      = false;
+    fake_led_toggles = 0;
+    CHECK_EQ(HAL_OK, blink_app_init(&fake_io));
+}
+
+/* Fa girare il super-loop per `ms` millisecondi simulati, un giro per ms */
+static void run_for(uint32_t ms)
+{
+    for (uint32_t i = 0; i < ms; i++) {
+        fake_now++;
+        blink_app_step();
+    }
+}
+
+/* Conta i cambi di stato del LED in una finestra di `ms`, dopo un assestamento di 1 s */
+static int toggles_in(uint32_t ms)
+{
+    run_for(1000);
+    fake_led_toggles = 0;
+    run_for(ms);
+    return fake_led_toggles;
+}
+
+/* ---- I test ---- */
+
+static void test_init_rejects_missing_functions(void)
+{
+    BlinkAppIo incomplete = fake_io;
+    incomplete.set_led = 0;
+    CHECK_EQ(HAL_ERR_PARAM, blink_app_init(&incomplete));
+    CHECK_EQ(HAL_ERR_PARAM, blink_app_init(0));
+}
+
+static void test_pot_at_minimum_blinks_fast(void)
+{
+    setup(0, 0, HAL_OK);
+    CHECK_EQ(3000 / BLINK_PERIOD_MIN_MS, toggles_in(3000));   /* 150 ms -> 20 cambi in 3 s */
+}
+
+static void test_pot_at_maximum_blinks_slow(void)
+{
+    setup(0, ADC_FULL_SCALE, HAL_OK);
+    CHECK_EQ(11000 / BLINK_PERIOD_MAX_MS, toggles_in(11000)); /* 2200 ms -> 5 cambi in 11 s */
+}
+
+static void test_read_error_gives_fault_blink(void)
+{
+    setup(0, 2000, HAL_ERR_TIMEOUT);
+    CHECK_EQ(1000 / 50, toggles_in(1000));                    /* 50 ms -> 20 cambi in 1 s */
+}
+
+static void test_works_across_counter_wraparound(void)
+{
+    /* Il contatore a 32 bit ricomincia da zero dopo ~49,7 giorni. Si parte 1234 ms
+       prima: dopo il secondo di assestamento la finestra di 3 s contiene lo zero.
+       (1234 e non 1500: con un multiplo di 150 un cambio cadrebbe proprio su
+       0xFFFFFFFF e anche il codice sbagliato "now >= t + periodo" passerebbe.) */
+    setup(0xFFFFFFFFu - 1234u, 0, HAL_OK);
+    CHECK_EQ(3000 / BLINK_PERIOD_MIN_MS, toggles_in(3000));
+}
+
+int main(void)
+{
+    RUN_TEST(test_init_rejects_missing_functions);
+    RUN_TEST(test_pot_at_minimum_blinks_fast);
+    RUN_TEST(test_pot_at_maximum_blinks_slow);
+    RUN_TEST(test_read_error_gives_fault_blink);
+    RUN_TEST(test_works_across_counter_wraparound);
+    return TEST_SUMMARY();
+}
