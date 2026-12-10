@@ -1,52 +1,66 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.20)
 
-# --- Cross-compilazione bare metal: va impostato PRIMA di project() ---
-set(CMAKE_SYSTEM_NAME      Generic)
-set(CMAKE_SYSTEM_PROCESSOR arm)
-set(CMAKE_C_COMPILER       arm-none-eabi-gcc)
-set(CMAKE_ASM_COMPILER     arm-none-eabi-gcc)
-set(CMAKE_OBJCOPY          arm-none-eabi-objcopy)
-set(CMAKE_SIZE             arm-none-eabi-size)
-set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+# PASSO 06: il compilatore non si sceglie piu' qui ma nel toolchain file
+# (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
+project(nucleo474_blink VERSION 0.6.0 LANGUAGES C ASM)
 
-project(blink_brutto C)
+set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+set(CMAKE_C_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-set(MCU_FLAGS -mcpu=cortex-m4 -mthumb -mfpu=fpv4-sp-d16 -mfloat-abi=hard)
-set(LINKER_SCRIPT ${CMAKE_SOURCE_DIR}/stm32g474re.ld)
-
-# PASSO 03: il tempo lo misura il SysTick, -O0 non e' piu' obbligatorio [NO-05]
 set(CMAKE_C_FLAGS_DEBUG   "-Og -g3")
+set(CMAKE_C_FLAGS_RELEASE "-O2 -g")
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Debug)
 endif()
 
-# Opzioni di compilazione per TUTTI i file (main.c e HAL)
-add_compile_options(${MCU_FLAGS} -ffreestanding -fno-common -Wall)
+# Opzioni di compilazione per TUTTI i file
+add_compile_options(${MCU_FLAGS} -ffunction-sections -fdata-sections -Wall -Wextra)
+add_link_options(${MCU_FLAGS})
 
 # ---------------------------------------------------------------------------
-# PASSO 05: la HAL diventa una libreria. Gli header CMSIS (registri con nome)
-# sono PRIVATE: li vede solo la HAL. Se main.c prova a includere stm32g4xx.h
-# la compilazione fallisce: i registri restano chiusi dentro hal/.
+# CMSIS: header del core e del device (registri con nome)
+# ---------------------------------------------------------------------------
+add_library(cmsis INTERFACE)
+target_include_directories(cmsis INTERFACE
+    ${CMAKE_SOURCE_DIR}/third_party/cmsis/core
+    ${CMAKE_SOURCE_DIR}/third_party/cmsis/device_g4)
+target_compile_definitions(cmsis INTERFACE STM32G474xx)
+
+# ---------------------------------------------------------------------------
+# HAL: CMSIS e' PRIVATE, fuori da hal/ nessuno vede i registri (passo 05)
 # ---------------------------------------------------------------------------
 add_library(hal STATIC
     hal/hal_adc.c
     hal/hal_gpio.c
     hal/hal_timer.c
     hal/hal_system.c)
-target_include_directories(hal
-    PUBLIC  ${CMAKE_SOURCE_DIR}/hal                            # hal_*.h: per chi usa la HAL
-    PRIVATE ${CMAKE_SOURCE_DIR}/third_party/cmsis/core          # CMSIS: solo per la HAL
-            ${CMAKE_SOURCE_DIR}/third_party/cmsis/device_g4)
-target_compile_definitions(hal PRIVATE STM32G474xx)          # sceglie il modello in stm32g4xx.h
+target_include_directories(hal PUBLIC ${CMAKE_SOURCE_DIR}/hal)
+target_link_libraries(hal PRIVATE cmsis)
 
-add_executable(firmware.elf main.c)
-target_link_libraries(firmware.elf PRIVATE hal)
+# ---------------------------------------------------------------------------
+# PASSO 06: avvio della MCU fuori da main.c (startup e SystemInit di CMSIS)
+# ---------------------------------------------------------------------------
+set(PLATFORM_DIR  ${CMAKE_SOURCE_DIR}/platform/stm32g474)
+set(LINKER_SCRIPT ${PLATFORM_DIR}/stm32g474re.ld)
+
+add_library(platform OBJECT
+    ${PLATFORM_DIR}/startup_stm32g474xx.s
+    ${PLATFORM_DIR}/system_stm32g4xx.c)
+target_link_libraries(platform PRIVATE cmsis)
+
+# ---------------------------------------------------------------------------
+# Firmware
+# ---------------------------------------------------------------------------
+add_executable(firmware.elf app/main.c)
+target_link_libraries(firmware.elf PRIVATE platform hal)
 
 target_link_options(firmware.elf PRIVATE
-    ${MCU_FLAGS}
-    -nostdlib -nostartfiles
+    --specs=nano.specs   # newlib-nano: fornisce __libc_init_array chiamata dallo startup
     -T${LINKER_SCRIPT}
     -Wl,--gc-sections
+    -Wl,--print-memory-usage
     -Wl,-Map=${CMAKE_BINARY_DIR}/firmware.map)
 
 set_target_properties(firmware.elf PROPERTIES LINK_DEPENDS ${LINKER_SCRIPT})
@@ -58,14 +72,14 @@ add_custom_command(TARGET firmware.elf POST_BUILD
     BYPRODUCTS firmware.bin firmware.hex)
 
 # --- Flash sulla scheda ---
-# cmake --build build --target flash          (st-flash, stlink-tools)
+# cmake --build build/firmware --target flash          (st-flash, stlink-tools)
 add_custom_target(flash
     COMMAND st-flash --reset write firmware.bin 0x08000000
     DEPENDS firmware.elf
     WORKING_DIRECTORY ${CMAKE_BINARY_DIR}
     USES_TERMINAL)
 
-# cmake --build build --target flash-openocd  (alternativa con OpenOCD)
+# cmake --build build/firmware --target flash-openocd  (alternativa con OpenOCD)
 add_custom_target(flash-openocd
     COMMAND openocd -f interface/stlink.cfg -f target/stm32g4x.cfg
             -c "program firmware.elf verify reset exit"

@@ -7,6 +7,8 @@
  * PASSO 03 -- Il ritardo usa il SysTick (hal/hal_timer.c), puntatore delay_ms.
  *   Sparisce aspetta(): ora il tempo non dipende piu' dall'ottimizzazione.
  * PASSO 04 -- Il clock e' configurato in modo esplicito (hal/hal_system.c).
+ * PASSO 06 -- Startup e tabella dei vettori sono usciti da main.c: arrivano da
+ *   CMSIS (platform/stm32g474/). main.c ora si trova in app/.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
@@ -29,32 +31,6 @@ static void (*set_output_pin)(GpioPin pin, GpioState state);
 
 /* ---- PASSO 03: come aspettiamo? Lo decide l'init ---- */
 static void (*delay_ms)(uint32_t ms);
-
-/* ---- Startup scritto a mano dentro main.c [NO-01] ---- */
-extern uint32_t _sidata, _sdata, _edata, _sbss, _ebss, _estack;
-void Reset_Handler(void);
-void Default_Handler(void) { while (1); }   /* ogni fault -> loop muto, nessuna diagnosi [NO-04] */
-
-__attribute__((section(".isr_vector"), used))
-const void *vettori[16] = {
-    &_estack,
-    Reset_Handler,
-    Default_Handler, Default_Handler, Default_Handler, Default_Handler, Default_Handler,
-    0, 0, 0, 0,
-    Default_Handler, Default_Handler, 0, Default_Handler,
-    SysTick_Handler,                         /* PASSO 03: vettore 15 = interrupt del SysTick */
-};
-
-int main(void);
-
-void Reset_Handler(void)
-{
-    uint32_t *s = &_sidata, *d = &_sdata;
-    while (d < &_edata) *d++ = *s++;
-    for (d = &_sbss; d < &_ebss; ) *d++ = 0;
-    main();
-    while (1);
-}
 
 int main(void)
 {
@@ -89,7 +65,7 @@ int main(void)
  * ============================================================================
  *  PERCHE' E' SBAGLIATO
  * ============================================================================
- * [NO-01] Monolitico: vettori, startup, driver e logica nello stesso file.
+ * [NO-01] Monolitico: vettori, startup, driver e logica nello stesso file. (risolto)
  * [NO-02] Numeri magici e indirizzi a mano.
  * [NO-03] Globali ovunque, anche i contatori dei for.
  * [NO-04] Unico Default_Handler per tutti i fault.

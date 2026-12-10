@@ -20,7 +20,4 @@ uint32_t hal_timer_get_ms(void);
 /** Attesa di `ms` millisecondi; la CPU dorme invece di girare a vuoto. */
 void hal_timer_delay_ms(uint32_t ms);
 
-/** Interrupt del SysTick: il suo indirizzo va nella tabella dei vettori. */
-void SysTick_Handler(void);
-
 #endif /* HAL_TIMER_H */

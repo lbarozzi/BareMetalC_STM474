@@ -1,13 +1,15 @@
-# Configura
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug
+# Nucleo-G474RE — Lab Modulo 4
 
-# Compila
-cmake --build build
+Compilare (dal passo 06 in poi):
 
-cmake --build build --target flash
+```bash
+cmake --preset firmware && cmake --build --preset firmware
+```
 
+Caricare sulla scheda:
 
-cmake --build build --target flash
+```bash
+cmake --build build/firmware --target flash
+```
 
-cmake --build build --target flash-openocd
-
+Guida del laboratorio: `docs/LAB4_GUIDA.md` (sull'ultimo commit del branch `lab4-passi`).
