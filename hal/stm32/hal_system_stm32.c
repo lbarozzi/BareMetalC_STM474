@@ -1,12 +1,17 @@
 /*
- * hal_system_stm32.c -- clock e reset per STM32G474.
+ * hal_system_stm32.c -- clock, reset e fault per STM32G474.
  * Livello: HAL.
  */
 #include "hal_system.h"
+#include "hal_fault_stm32.h"
 #include "stm32g4xx.h"
 
 /* Limite di attesa per i flag del clock: il tick non esiste ancora, quindi si contano cicli */
 #define CLOCK_READY_MAX_LOOPS  100000u
+
+static HalResetCause  s_reset_cause = HAL_RESET_OTHER;
+static bool           s_has_fault;
+static HalFaultRecord s_fault;
 
 static HalStatus wait_flag_set(volatile uint32_t *reg, uint32_t mask)
 {
@@ -18,8 +23,31 @@ static HalStatus wait_flag_set(volatile uint32_t *reg, uint32_t mask)
     return HAL_ERR_TIMEOUT;            /* niente while() infinito [NO-08] */
 }
 
+/* Legge (e azzera) i flag di reset di RCC->CSR. L'ordine dei test conta:
+   un reset software attiva anche PINRSTF, il power-on attiva anche BORRSTF. */
+static void capture_reset_cause(void)
+{
+    uint32_t csr = RCC->CSR;
+    s_has_fault = hal_fault_stm32_take_record(&s_fault);
+
+    if (s_has_fault)                         s_reset_cause = HAL_RESET_FAULT;
+    else if (csr & RCC_CSR_IWDGRSTF)         s_reset_cause = HAL_RESET_WATCHDOG;
+    else if (csr & RCC_CSR_SFTRSTF)          s_reset_cause = HAL_RESET_SOFTWARE;
+    else if (csr & RCC_CSR_BORRSTF)          s_reset_cause = HAL_RESET_POWER_ON;
+    else if (csr & RCC_CSR_PINRSTF)          s_reset_cause = HAL_RESET_PIN;
+    else                                     s_reset_cause = HAL_RESET_OTHER;
+
+    RCC->CSR |= RCC_CSR_RMVF;                /* azzera i flag per il prossimo reset */
+}
+
 HalStatus hal_system_init(void)
 {
+    capture_reset_cause();
+
+    /* Fault separati invece di finire tutti in HardFault */
+    SCB->SHCSR |= SCB_SHCSR_MEMFAULTENA_Msk | SCB_SHCSR_BUSFAULTENA_Msk | SCB_SHCSR_USGFAULTENA_Msk;
+    SCB->CCR   |= SCB_CCR_DIV_0_TRP_Msk;     /* divisione intera per zero -> UsageFault */
+
     /* 1. HSI16 acceso e stabile */
     RCC->CR |= RCC_CR_HSION;
     if (wait_flag_set(&RCC->CR, RCC_CR_HSIRDY) != HAL_OK) {
@@ -48,6 +76,20 @@ HalStatus hal_system_init(void)
 uint32_t hal_system_core_clock_hz(void)
 {
     return SystemCoreClock;
+}
+
+HalResetCause hal_system_get_reset_cause(void)
+{
+    return s_reset_cause;
+}
+
+bool hal_system_get_last_fault(HalFaultRecord *out)
+{
+    if (!s_has_fault || out == 0) {
+        return false;
+    }
+    *out = s_fault;
+    return true;
 }
 
 void hal_system_idle(void)

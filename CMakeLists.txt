@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 
 # Il compilatore NON si sceglie qui: lo sceglie il toolchain file
 # (cmake/arm-none-eabi.cmake), passato dal preset "firmware".
-project(nucleo474_blink VERSION 0.3.0 LANGUAGES C ASM)
+project(nucleo474_blink VERSION 0.4.0 LANGUAGES C ASM)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -42,7 +42,9 @@ add_library(hal_stm32 STATIC
     hal/stm32/hal_system_stm32.c
     hal/stm32/hal_timer_stm32.c
     hal/stm32/hal_gpio_stm32.c
-    hal/stm32/hal_adc_stm32.c)
+    hal/stm32/hal_adc_stm32.c
+    hal/stm32/hal_watchdog_stm32.c
+    hal/stm32/hal_fault_stm32.c)
 target_link_libraries(hal_stm32 PUBLIC hal_api PRIVATE cmsis)
 target_include_directories(hal_stm32 PRIVATE ${CMAKE_SOURCE_DIR}/hal/stm32)
 
@@ -69,14 +71,16 @@ target_link_libraries(hal INTERFACE hal_stm32)
 add_library(drivers STATIC
     drivers/board.c
     drivers/led_driver.c
-    drivers/pot_driver.c)
+    drivers/pot_driver.c
+    drivers/button_driver.c)
 target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
 # PRIVATE: i driver usano la HAL, ma chi usa i driver NON vede gli header hal_*.h
 # (regola "Application -> HAL vietato" verificata dal compilatore)
 target_link_libraries(drivers PRIVATE hal)
 
 add_library(services STATIC
-    services/blink_rate.c)
+    services/blink_rate.c
+    services/debounce.c)
 target_include_directories(services PUBLIC ${CMAKE_SOURCE_DIR}/services)
 target_link_libraries(services PUBLIC drivers)
 
@@ -90,6 +94,7 @@ target_link_libraries(app PUBLIC services)
 # ---------------------------------------------------------------------------
 add_executable(firmware.elf app/main.c)
 target_link_libraries(firmware.elf PRIVATE platform app)
+target_compile_definitions(firmware.elf PRIVATE FW_VERSION="${PROJECT_VERSION}")
 
 target_link_options(firmware.elf PRIVATE
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array usata dallo startup
