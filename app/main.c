@@ -14,6 +14,10 @@
  * PASSO 08 -- Le funzioni HAL restituiscono un esito e hanno timeout.
  *   Se la lettura fallisce il LED lampeggia veloce (segnale di guasto)
  *   invece di bloccarsi per sempre.
+ * PASSO 09 -- Loop NON bloccante: ogni attivita' ha il suo periodo, misurato
+ *   con il contatore dei millisecondi (puntatore get_ms). Il potenziometro e'
+ *   letto ogni 20 ms: girandolo, il lampeggio cambia SUBITO, senza aspettare
+ *   la fine di un ritardo di 2 secondi.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
@@ -33,7 +37,11 @@ static HalStatus (*set_output_pin)(GpioPin pin, GpioState state);   /* PASSO 08:
 /* ---- PASSO 03: come aspettiamo? Lo decide l'init ---- */
 static void (*delay_ms)(uint32_t ms);
 
+/* ---- PASSO 09: che ore sono (in ms dal boot)? Lo decide l'init ---- */
+static uint32_t (*get_ms)(void);
+
 #define RITARDO_GUASTO_MS  50u    /* PASSO 08: lampeggio veloce = "il sensore non risponde" */
+#define PERIODO_LETTURA_MS 20u    /* PASSO 09: il potenziometro si legge 50 volte al secondo */
 
 int main(void)
 {
@@ -43,6 +51,7 @@ int main(void)
 
     (void)hal_timer_init();                  /* PASSO 03: prima dell'ADC, che lo usa per le sue attese */
     delay_ms = hal_timer_delay_ms;           /* PASSO 03: il loop aspettera' da qui */
+    get_ms   = hal_timer_get_ms;             /* PASSO 09: il loop misura il tempo da qui */
 
     (void)hal_gpio_init_output(PIN_STATUS_LED); /* PASSO 02: tocca solo PA5 (non piu' [NO-07]) */
     set_output_pin = hal_gpio_write;         /* PASSO 02: il loop scrivera' da qui */
@@ -51,21 +60,36 @@ int main(void)
     read_analog_value = hal_adc_read_an0;    /* PASSO 01: il loop leggera' da qui */
 
     GpioState led = GPIO_PIN_LOW;            /* stato del LED: lo ricorda main, non il registro ODR */
+    uint32_t ritardo = RITARDO_GUASTO_MS;    /* PASSO 09: vive fuori dal loop, lo aggiorna la lettura */
+    uint32_t t_lettura = get_ms();           /* istante dell'ultima lettura */
+    uint32_t t_led     = get_ms();           /* istante dell'ultimo cambio del LED */
 
-    /* Super-loop bloccante: tutto in sequenza, niente interrupt, niente timer [NO-09] */
+    /* PASSO 09: super-loop NON bloccante (non piu' [NO-09]). A ogni giro si
+       controlla se e' "ora" di fare ciascuna attivita'; se non lo e', si passa oltre.
+       (now - t0) >= periodo funziona anche quando il contatore a 32 bit
+       ricomincia da zero (dopo ~49 giorni): la sottrazione senza segno "si avvolge". */
     while (1) {
-        uint16_t valore;
-        uint32_t ritardo;
-        if (read_analog_value(&valore) == HAL_OK) {  /* PASSO 08: niente piu' attese infinite [NO-08] */
-            ritardo = valore / 2u + 150u;            /* 150..2197 ms, formula magica [NO-02]; nessun filtro [NO-10] */
-        } else {
-            ritardo = RITARDO_GUASTO_MS;             /* guasto visibile, non un LED fermo */
+        uint32_t now = get_ms();
+
+        /* Attivita' 1: lettura del potenziometro, ogni PERIODO_LETTURA_MS */
+        if ((now - t_lettura) >= PERIODO_LETTURA_MS) {
+            t_lettura = now;
+            uint16_t valore;
+            if (read_analog_value(&valore) == HAL_OK) {
+                ritardo = valore / 2u + 150u;        /* 150..2197 ms, formula magica [NO-02]; nessun filtro [NO-10] */
+            } else {
+                ritardo = RITARDO_GUASTO_MS;         /* guasto visibile, non un LED fermo */
+            }
         }
 
-        led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
-        (void)set_output_pin(PIN_STATUS_LED, led); /* scrittura atomica via BSRR (non piu' [NO-11]) */
+        /* Attivita' 2: cambio di stato del LED, ogni `ritardo` ms */
+        if ((now - t_led) >= ritardo) {
+            t_led = now;
+            led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
+            (void)set_output_pin(PIN_STATUS_LED, led);   /* scrittura atomica via BSRR (non piu' [NO-11]) */
+        }
 
-        delay_ms(ritardo);                   /* tempo vero, CPU in sleep (non piu' [NO-05]), ma ancora bloccante [NO-09] */
+        delay_ms(1);                         /* niente da fare: la CPU dorme fino al prossimo tick */
         /* nessun watchdog: se qualcosa si pianta, si pianta per sempre [NO-12] */
     }
 }
@@ -82,7 +106,7 @@ int main(void)
  * [NO-06] Clock lasciato a default (HSI16) senza dichiararlo.
  * [NO-07] Scrittura secca di GPIOA_MODER: riconfigura TUTTI i pin della porta.
  * [NO-08] while() di polling senza timeout. (risolto)
- * [NO-09] Super-loop completamente bloccante.
+ * [NO-09] Super-loop completamente bloccante. (risolto)
  * [NO-10] Una sola lettura ADC, senza filtro.
  * [NO-11] ODR ^= ... e' un read-modify-write non atomico.
  * [NO-12] Nessun watchdog.
