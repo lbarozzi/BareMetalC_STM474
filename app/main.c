@@ -9,6 +9,8 @@
  * PASSO 04 -- Il clock e' configurato in modo esplicito (hal/hal_system.c).
  * PASSO 06 -- Startup e tabella dei vettori sono usciti da main.c: arrivano da
  *   CMSIS (platform/stm32g474/). main.c ora si trova in app/.
+ * PASSO 07 -- Niente piu' variabili globali: valore e ritardo sono locali al loop,
+ *   con un tipo che dice quanto sono grandi (uint16_t, uint32_t).
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
@@ -18,10 +20,6 @@
 #include "hal_adc.h"
 #include "hal_gpio.h"
 #include "hal_timer.h"
-
-/* ---- Variabili globali per tutto, anche dove basterebbe una locale [NO-03] ---- */
-int valore;
-int ritardo;
 
 /* ---- PASSO 01: da dove arriva il valore analogico? Lo decide l'init ---- */
 static uint16_t (*read_analog_value)(void);
@@ -49,14 +47,13 @@ int main(void)
 
     /* Super-loop bloccante: tutto in sequenza, niente interrupt, niente timer [NO-09] */
     while (1) {
-        valore = read_analog_value();        /* nessun filtro, nessun controllo [NO-10] */
-
-        ritardo = valore / 2 + 150;          /* 150..2197 ms, formula magica [NO-02] */
+        uint16_t valore  = read_analog_value();      /* PASSO 07: locale (non piu' [NO-03]); nessun filtro [NO-10] */
+        uint32_t ritardo = valore / 2u + 150u;       /* 150..2197 ms, formula magica [NO-02] */
 
         led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
         set_output_pin(PIN_STATUS_LED, led); /* scrittura atomica via BSRR (non piu' [NO-11]) */
 
-        delay_ms((uint32_t)ritardo);         /* tempo vero, CPU in sleep (non piu' [NO-05]), ma ancora bloccante [NO-09] */
+        delay_ms(ritardo);                   /* tempo vero, CPU in sleep (non piu' [NO-05]), ma ancora bloccante [NO-09] */
         /* nessun watchdog: se qualcosa si pianta, si pianta per sempre [NO-12] */
     }
 }
@@ -67,7 +64,7 @@ int main(void)
  * ============================================================================
  * [NO-01] Monolitico: vettori, startup, driver e logica nello stesso file. (risolto)
  * [NO-02] Numeri magici e indirizzi a mano.
- * [NO-03] Globali ovunque, anche i contatori dei for.
+ * [NO-03] Globali ovunque, anche i contatori dei for. (risolto)
  * [NO-04] Unico Default_Handler per tutti i fault.
  * [NO-05] Delay a ciclo vuoto: dipende da clock e ottimizzazione.
  * [NO-06] Clock lasciato a default (HSI16) senza dichiararlo.
