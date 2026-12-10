@@ -16,9 +16,6 @@
 typedef enum { GPIO_PIN_LOW = 0, GPIO_PIN_HIGH } GpioState;
 typedef uint16_t GpioPin;
 
-/* Pin usati dalla scheda */
-#define PIN_STATUS_LED   0x0105u   /* Port A, Pin 5: LD2 verde della Nucleo */
-
 /** Configura il pin come uscita push-pull (abilita anche il clock della porta). */
 HalStatus hal_gpio_init_output(GpioPin pin);
 

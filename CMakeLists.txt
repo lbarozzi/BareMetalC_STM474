@@ -40,6 +40,15 @@ target_include_directories(hal PUBLIC ${CMAKE_SOURCE_DIR}/hal)
 target_link_libraries(hal PRIVATE cmsis)
 
 # ---------------------------------------------------------------------------
+# PASSO 11: Drivers, usano la HAL (PUBLIC: i loro header includono hal_common.h)
+# ---------------------------------------------------------------------------
+add_library(drivers STATIC
+    drivers/led_driver.c
+    drivers/pot_driver.c)
+target_include_directories(drivers PUBLIC ${CMAKE_SOURCE_DIR}/drivers)
+target_link_libraries(drivers PUBLIC hal)
+
+# ---------------------------------------------------------------------------
 # PASSO 10: Services, logica pura. Nessun legame con hal o cmsis: se un file di
 # services/ include stm32g4xx.h o hal_*.h, la compilazione fallisce.
 # ---------------------------------------------------------------------------
@@ -62,7 +71,7 @@ target_link_libraries(platform PRIVATE cmsis)
 # Firmware
 # ---------------------------------------------------------------------------
 add_executable(firmware.elf app/main.c)
-target_link_libraries(firmware.elf PRIVATE platform hal services)
+target_link_libraries(firmware.elf PRIVATE platform drivers services)
 
 target_link_options(firmware.elf PRIVATE
     --specs=nano.specs   # newlib-nano: fornisce __libc_init_array chiamata dallo startup

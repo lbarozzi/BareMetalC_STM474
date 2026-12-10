@@ -20,22 +20,25 @@
  *   la fine di un ritardo di 2 secondi.
  * PASSO 10 -- La formula ha un nome (services/blink_rate.c) e le letture
  *   sono filtrate con una media mobile: il lampeggio non "trema" piu'.
+ * PASSO 11 -- Driver con nomi del dominio: led_set(true) invece di
+ *   hal_gpio_write(0x0105, HIGH). main non sa piu' su quale pin sia il LED.
  *
  * I marcatori [NO-xx] sono spiegati in fondo al file.
  */
 
+#include <stdbool.h>
 #include <stdint.h>
 #include "hal_system.h"
-#include "hal_adc.h"
-#include "hal_gpio.h"
 #include "hal_timer.h"
+#include "led_driver.h"
+#include "pot_driver.h"
 #include "blink_rate.h"
 
 /* ---- PASSO 01: da dove arriva il valore analogico? Lo decide l'init ---- */
 static HalStatus (*read_analog_value)(uint16_t *out_value);   /* PASSO 08: restituisce un esito */
 
-/* ---- PASSO 02: su quale uscita scriviamo? Lo decide l'init ---- */
-static HalStatus (*set_output_pin)(GpioPin pin, GpioState state);   /* PASSO 08: restituisce un esito */
+/* ---- PASSO 02: dove mandiamo l'uscita? Lo decide l'init ---- */
+static HalStatus (*set_led)(bool on);    /* PASSO 11: parla di LED, non di pin */
 
 /* ---- PASSO 03: come aspettiamo? Lo decide l'init ---- */
 static void (*delay_ms)(uint32_t ms);
@@ -56,13 +59,13 @@ int main(void)
     delay_ms = hal_timer_delay_ms;           /* PASSO 03: il loop aspettera' da qui */
     get_ms   = hal_timer_get_ms;             /* PASSO 09: il loop misura il tempo da qui */
 
-    (void)hal_gpio_init_output(PIN_STATUS_LED); /* PASSO 02: tocca solo PA5 (non piu' [NO-07]) */
-    set_output_pin = hal_gpio_write;         /* PASSO 02: il loop scrivera' da qui */
+    (void)led_init();                        /* PASSO 11: il driver sa qual e' il pin */
+    set_led = led_set;                       /* il loop accendera'/spegnera' da qui */
 
-    (void)hal_adc_init();                    /* se fallisce, le letture restituiranno errore */
-    read_analog_value = hal_adc_read_an0;    /* PASSO 01: il loop leggera' da qui */
+    (void)pot_init();                        /* se fallisce, le letture restituiranno errore */
+    read_analog_value = pot_read_raw;        /* il loop leggera' da qui */
 
-    GpioState led = GPIO_PIN_LOW;            /* stato del LED: lo ricorda main, non il registro ODR */
+    bool led_acceso = false;                 /* stato del LED: lo ricorda main, non il registro ODR */
     uint32_t ritardo = RITARDO_GUASTO_MS;    /* PASSO 09: vive fuori dal loop, lo aggiorna la lettura */
     AdcFilter filtro;                        /* PASSO 10: stato del filtro, locale a main */
     adc_filter_init(&filtro);
@@ -91,8 +94,8 @@ int main(void)
         /* Attivita' 2: cambio di stato del LED, ogni `ritardo` ms */
         if ((now - t_led) >= ritardo) {
             t_led = now;
-            led = (led == GPIO_PIN_HIGH) ? GPIO_PIN_LOW : GPIO_PIN_HIGH;
-            (void)set_output_pin(PIN_STATUS_LED, led);   /* scrittura atomica via BSRR (non piu' [NO-11]) */
+            led_acceso = !led_acceso;
+            (void)set_led(led_acceso);       /* sotto: BSRR atomico (non piu' [NO-11]) */
         }
 
         delay_ms(1);                         /* niente da fare: la CPU dorme fino al prossimo tick */
