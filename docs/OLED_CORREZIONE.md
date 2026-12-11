@@ -2,6 +2,12 @@
 
 Questo documento spiega perché il display non funzionava e cosa è stato cambiato.
 
+> **Stato attuale:** la correzione è stata provata sulla scheda e integrata nella storia del lab.
+> Dal passo 20 il driver si chiama `drivers/sh1106_driver.h/.c` (funzioni `sh1106_init()`,
+> `sh1106_write_page()`), e `board.h` ha già 100 kHz e `BOARD_OLED_COL_OFFSET = 2`. I nomi
+> `ssd1306_*` qui sotto si riferiscono alla prima versione, ed è rimasto come esempio di
+> problem solving.
+
 ## 1. Sintomo
 
 - Il display viene trovato sul bus I2C: risponde all'indirizzo 0x3C.
@@ -101,8 +107,8 @@ Rimedi (da decidere, non applicati):
 - spostare l'I2C su altri pin, per esempio I2C1 su PA15/PB7;
 - oppure programmare le option byte con `nSWBOOT0 = 0`, con STM32CubeProgrammer.
 
-## 8. Da fare
+## 8. Fatto
 
-- Provare sulla scheda i passi 20–23.
-- Se funziona, riportare la correzione nel commit del passo 20 e spostare i tag `lab4-step20…23`. Il driver è identico in tutti e quattro.
-- Aggiornare i tempi "UI MAX" nella guida.
+- Provato sulla scheda: funziona.
+- Correzione riportata nel passo 20 (driver rinominato `sh1106_driver`), tag `lab4-step20…23` spostati.
+- Tempi "UI MAX" aggiornati in `LAB4_GUIDA.md` per 100 kHz.

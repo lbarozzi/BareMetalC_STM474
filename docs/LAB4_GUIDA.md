@@ -70,7 +70,7 @@ git checkout lab4-step05
 | Potenziometro 10 kΩ | estremi a **3V3** e **GND**, cursore ad **A0** (PA0) |
 | LED | già sulla scheda: **LD2** verde (PA5) |
 | Pulsante | già sulla scheda: **B1** blu (PC13), dal passo 17 |
-| OLED SSD1306 128×64 I2C | **VCC→3V3**, **GND→GND**, **SCL→D15** (PB8), **SDA→D14** (PB9), dal passo 19 |
+| OLED 1.3" SH1106 128×64 I2C | **VCC→3V3**, **GND→GND**, **SCL→D15** (PB8), **SDA→D14** (PB9), dal passo 19 |
 
 Attenzione: il potenziometro va a **3V3**, mai a 5 V (l'ingresso ADC non tollera 5 V).
 
@@ -835,23 +835,34 @@ applicativa.*
 
 ---
 
-## Passo 20: driver SSD1306, schermo tutto bianco
+## Passo 20: driver SH1106, schermo tutto bianco
 
 **Cosa cambia**
-- `drivers/ssd1306_driver`:
-  - `ssd1306_init()`: probe, poi la sequenza di accensione del controller (pompa di carica interna,
-    orientamento, contrasto…);
-  - `ssd1306_write_page()`: scrive una delle 8 "pagine" orizzontali, alte 8 pixel.
+- `drivers/sh1106_driver`:
+  - `sh1106_init()`: probe, poi la sequenza di accensione del controller (pompa di carica interna,
+    orientamento, contrasto…), **un comando per ogni scrittura I2C**;
+  - `sh1106_write_page()`: scrive una delle 8 "pagine" orizzontali, alte 8 pixel. Prima sceglie la
+    pagina (`0xB0` + n) e la colonna di partenza (`0x00` + bassa, `0x10` + alta), poi invia i 128 byte.
+- `board.h`:
+  - `BOARD_OLED_I2C_HZ` passa a **100 kHz**, la velocità del codice di riferimento collaudato;
+  - `BOARD_OLED_COL_OFFSET = 2`: la RAM dell'SH1106 è larga 132 colonne e il vetro parte dalla
+    colonna 2.
 - In `main.c`, se il display risponde, tutte le pagine vengono scritte a `0xFF`.
 
 **Perché**
 - 📖 §8.2 e §30.1: il driver conosce **solo** il protocollo del controller. Non sa cos'è una
   lettera: quello è compito di un servizio (passo 21).
+- I moduli da 1.3" montano l'SH1106, quelli da 0.96" l'SSD1306. Si somigliano molto, ma l'SH1106
+  conosce **solo** l'indirizzamento a pagine: i comandi "finestra" `0x21`/`0x22` dell'SSD1306 li
+  ignora e l'immagine esce a caso. Il driver usa solo comandi validi su entrambi.
+- 📖 §8: tutto questo resta chiuso nel driver e in `board.h`. HAL, servizi e applicazione non
+  sanno quale controller c'è dietro.
 
-**Prova sulla scheda.** Il display si accende tutto bianco.
+**Prova sulla scheda.** Il display si accende tutto bianco, bordi compresi.
 
 > Se l'immagine è specchiata o capovolta (passo 21), cambiate `0xA1`/`0xA0` (specchio orizzontale)
-> o `0xC8`/`0xC0` (verticale) nella sequenza di init.
+> o `0xC8`/`0xC0` (verticale) nella sequenza di init. Se la scritta è spostata di 2 pixel (modulo
+> con un vero SSD1306), mettete `BOARD_OLED_COL_OFFSET` a 0.
 
 ---
 
@@ -902,8 +913,8 @@ MCU avreste corrotto in silenzio la variabile successiva.
 **Prova sulla scheda.** Girate il potenziometro: valore, periodo e barra si aggiornano. Premete B1:
 compare "PAUSA".
 
-**Cosa osservare.** Leggete **UI MAX**: circa 25–30 ms (valore indicativo). Otto pagine da 129
-byte a 400 kHz significano che ogni 200 ms il super-loop resta fermo per quasi 30 ms. Il LED e il
+**Cosa osservare.** Leggete **UI MAX**: circa 100 ms (valore indicativo). Otto pagine da 129
+byte a 100 kHz significano che ogni 200 ms il super-loop resta fermo per circa 100 ms. Il LED e il
 pulsante non ne soffrono ancora in modo evidente, ma è la stessa trappola del ritardo bloccante del
 passo 08, solo più piccola. E il display riceve 40 pagine al secondo anche quando non cambia nulla:
 lo dice il test `test_full_refresh_every_period`.
@@ -917,7 +928,7 @@ lo dice il test `test_full_refresh_every_period`.
   solo le pagine cambiate, **una alla volta**.
 - `ui_step()` invia al massimo **una pagina per giro**.
 - Se una scrittura fallisce (display staccato), la UI riprova ogni 2 s con `UiIo.reconnect`, che è
-  `ssd1306_init`. Quando il display torna, lo ridisegna tutto (`gfx_invalidate()`).
+  `sh1106_init`. Quando il display torna, lo ridisegna tutto (`gfx_invalidate()`).
 - Test aggiornati:
   - a schermo fermo si inviano **0 pagine al secondo** (prima erano 40);
   - test del ricollegamento.
@@ -928,8 +939,8 @@ lo dice il test `test_full_refresh_every_period`.
   disturbare quello critico.
 
 **Prova sulla scheda.**
-1. Leggete **UI MAX**: ora circa 3–4 ms (valore indicativo), cioè **un ordine di grandezza in
-   meno**.
+1. Leggete **UI MAX**: ora circa 12–13 ms (valore indicativo), cioè **otto volte meno**: una
+   pagina sola invece di otto.
 2. Staccate il filo SDA, poi girate il potenziometro, così la UI prova a scrivere e si accorge del
    guasto. Il LED continua normalmente.
 3. Ricollegate SDA: entro 2 secondi la schermata ricompare.
@@ -962,7 +973,7 @@ lo dice il test `test_full_refresh_every_period`.
 ```
 app/          Application   main.c (avvio + loop), blink_app (stati), ui (display)
 services/     Services      blink_rate, debounce, gfx, font5x7      <- testati sul PC
-drivers/      Drivers       board.h, led, pot, button, ssd1306
+drivers/      Drivers       board.h, led, pot, button, sh1106
 hal/          HAL           system, timer, gpio, adc, i2c, watchdog, fault
 platform/     startup CMSIS, system_stm32g4xx.c, linker script
 third_party/  CMSIS (SOUP)
